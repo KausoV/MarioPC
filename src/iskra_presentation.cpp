@@ -6,11 +6,12 @@ void Presentation::prepare(const unsigned char* ram, uint64_t clock) {
     scene.level = 1 + ram[0x75c];
     scene.area = ram[0x74e] & 3;
     scene.frame = clock;
+    scene.readSignalLamp(ram);
     scene.night = ram[0x744] == 4 || ram[0x744] == 6 || ram[0x744] == 7;
     const int mode = ram[0x770], task = ram[0x772];
     const bool demo = mode == 0 && task == 3 && ram[0x7a2] == 0;
     playing = demo || (mode == 1 && task == 3) || mode == 2;
-    actors.prepare(ram, clock);
+    if (playing) actors.prepare(ram, clock);
 }
 void Presentation::backdrop(SMB_state* state) {
     scene.camera = SMB_viewport_camera_x(state);
@@ -18,7 +19,6 @@ void Presentation::backdrop(SMB_state* state) {
     scene.lantern.visible = false;
     if (playing && actors.lanternPosition(scene.camera,lampX,lampY))
         scene.lantern.place(lampX,lampY,scene.area,scene.frame);
-    background(image, renderWidth(), Height, scene);
     spriteCount = behindCount = 0;
     hasTerrain = false;
     ground.reset(scene.camera);
@@ -38,6 +38,8 @@ void Presentation::tile(const SMB_tile& tile) {
 }
 
 void Presentation::finishFrame(SMB_state* state) {
+    // Defer all painting until we know the frame is visible behind the UI.
+    background(image, renderWidth(), Height, scene);
     // Tile delivery preserves hardware priority. Inspect all deck positions
     // before projecting shadows, then composite behind-sprites, terrain and
     // front-sprites in their original order.
@@ -56,6 +58,7 @@ void Presentation::finishFrame(SMB_state* state) {
             if(actors.usesHollow(sprites[i],side))
                 actors.draw(image,renderWidth(),sprites[i],scene,nullptr,&mouth);
     }
+    actors.lights(image,renderWidth(),sprites.data()+behindCount,spriteCount-behindCount,scene);
     for (unsigned i=behindCount; i<spriteCount; ++i)
         actors.draw(image,renderWidth(),sprites[i],scene,ground.maskFor(sprites[i].extra_spriteidx));
 }

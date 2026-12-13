@@ -69,7 +69,9 @@ struct Harness {
         ImRect rect = ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]);
         require(rect.GetWidth() > 0 && rect.GetHeight() > 0, "Widget has a real layout rectangle");
         require(rect.Min.y >= window->InnerRect.Min.y && rect.Max.y <= window->InnerRect.Max.y,
-                "Target widget fits visible UI content");
+                "Target widget fits visible UI content: " + std::string(window->Name) +
+                    " id=" + std::to_string(id) + " y=" + std::to_string(rect.Min.y) + ".." + std::to_string(rect.Max.y) +
+                    " in " + std::to_string(window->InnerRect.Min.y) + ".." + std::to_string(window->InnerRect.Max.y));
         return rect.GetCenter();
     }
     void clickAt(const ImVec2& point) {
@@ -99,6 +101,16 @@ struct Harness {
         event.key.windowID = SDL_GetWindowID(window); event.key.scancode = key;
         event.key.key = SDL_GetKeyFromScancode(key, SDL_KMOD_NONE, false); event.key.down = down;
         require(menu->handleEvent(event), "Menu consumes settings keyboard event"); frame();
+    }
+    void useController(SDL_JoystickID id) {
+        // The user may already have a physical pad plugged in. Only deliver
+        // synthetic button events to the virtual device owned by this test.
+        for (const auto& device : pads.devices()) if (device.id == id) {
+            live.gamepad_guid=device.guid;
+            pads.select(device.guid);
+        }
+        require(pads.get() && SDL_GetGamepadID(pads.get())==id && SDL_IsJoystickVirtual(id),
+                "Selected the test's virtual controller");
     }
     void virtualPress(SDL_GamepadButton button) {
         SDL_Joystick* joystick = pads.get() ? SDL_GetGamepadJoystick(pads.get()) : nullptr;
@@ -146,9 +158,11 @@ void titleAndRules(const std::filesystem::path& directory) {
     h.menu->setGameRunning(false);
     h.menu->setPresentationHud(title,SDL_FRect{0,0,1280,720});
     h.frame();h.frame();
-    auto* choices=h.find("##title_choices");
-    require(choices->GetID("Настройки")!=0,"Ready title contains an actual settings widget");
-    h.clickAt(ImVec2(choices->Pos.x+choices->Size.x*0.5f,choices->Pos.y+choices->Size.y*5.0f/6.0f));
+    auto clickTitle=[&](int row,int rows) {
+        auto* choices=h.find("##title_choices");
+        h.clickAt(ImVec2(choices->Pos.x+choices->Size.x*.5f,choices->Pos.y+choices->Size.y*(row+.5f)/rows));
+    };
+    clickTitle(2,4);
     require(h.menu->visible() && h.menu->selectedTab()==4,"Clicking title Settings opens the gameplay rules page");
     require(h.menu->takeTitleActivity(),"Explicit mouse title choice is real navigation activity");
     h.menu->close();h.frame();
@@ -216,6 +230,137 @@ void titleAndRules(const std::filesystem::path& directory) {
     require(!h.live.no_timer&&!h.live.smart_enemies&&!h.persisted().no_timer&&!h.persisted().smart_enemies,
             "Reset gameplay rules restores timed standard intelligence without changing controls");
     h.menu->close();h.frame();
+
+    // A real save adds Continue ahead of the four permanent title actions.
+    // Check both mouse hit boxes and gameplay navigation, which bypasses ImGui.
+    clickTitle(0,4);
+    h.takeAction(mario::MenuAction::StartGame,"No-save title begins with a new single-player game");
+    require(h.menu->takeTitlePlayers()==0,"First title row selects one player without a save");
+    clickTitle(3,4);
+    h.takeAction(mario::MenuAction::QuitDesktop,"Last title row exits without a save");
+    require(!h.menu->visible(),"Title exit does not open the pause menu");
+
+    auto demo=title;demo.demoTimer=0;
+    h.menu->setPresentationHud(demo,{0,0,1280,720});filter({});
+    h.menu->setSaveAvailable(true);
+    h.menu->setPresentationHud(title,{0,0,1280,720});filter({});h.frame();h.frame();
+    filter(accept);
+    h.takeAction(mario::MenuAction::LoadGame,"Continue is selected when a save is available");
+    filter(accept);
+    h.takeAction(mario::MenuAction::None,"Holding accept never sends a second load request");
+    require(!h.menu->visible() && h.menu->takeTitlePlayers()==-1,"Continue preserves saved players without opening the menu");
+    filter({});
+    SMB_buttons up{};up.u=true;filter(up);filter({});filter(accept);
+    h.takeAction(mario::MenuAction::QuitDesktop,"Navigating up wraps from Continue to Exit");
+    filter({});filter(down);filter({});filter(accept);
+    h.takeAction(mario::MenuAction::LoadGame,"Navigating down wraps from Exit to Continue");
+    filter({});
+    clickTitle(0,5);
+    h.takeAction(mario::MenuAction::LoadGame,"Clicking Continue requests the saved adventure");
+    require(!h.menu->visible(),"Clicking Continue leaves the pause menu closed");
+    for(int players=0;players<2;++players) {
+        clickTitle(1+players,5);
+        h.takeAction(mario::MenuAction::StartGame,"New game remains available alongside Continue");
+        require(h.menu->takeTitlePlayers()==players,"Adding Continue leaves player counts intact");
+    }
+    clickTitle(3,5);
+    require(h.menu->visible() && h.menu->selectedTab()==4,"Settings moves down one row with a save");
+    h.menu->close();h.frame();
+    clickTitle(4,5);
+    h.takeAction(mario::MenuAction::QuitDesktop,"Last title row exits with a save");
+}
+void titleAndPauseGamepad(Harness& h) {
+    h.menu->open(); h.frame(); h.frame();
+    require(h.menu->selectedTab()==3, "Gamepad opens on the pause actions");
+    auto switchTab=[&](SDL_GamepadButton shoulder,int tab) {
+        h.virtualPress(shoulder);
+        require(h.menu->visible() && h.menu->selectedTab()==tab,
+                "One shoulder press switches to tab "+std::to_string(tab));
+    };
+    switchTab(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,4);
+    switchTab(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,0);
+    switchTab(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,4);
+    switchTab(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,3);
+    switchTab(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,2);
+    switchTab(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,1);
+    h.virtualPress(SDL_GAMEPAD_BUTTON_SOUTH);
+    require(h.menu->capturing(), "Gamepad can focus and activate the first keyboard binding");
+    h.virtualPress(SDL_GAMEPAD_BUTTON_EAST);
+    require(h.menu->visible() && !h.menu->capturing(), "B cancels keyboard capture without closing settings");
+    SDL_Delay(210); h.frame();
+    h.virtualPress(SDL_GAMEPAD_BUTTON_EAST);
+    require(!h.menu->visible(), "Gamepad B closes an ordinary pause page");
+    h.takeAction(mario::MenuAction::None,"Closing pause does not quit the game");
+
+    h.menu->setSaveAvailable(true);
+    h.menu->open(); h.frame(); h.frame();
+    for(int i=0;i<3;++i) h.virtualPress(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    h.virtualPress(SDL_GAMEPAD_BUTTON_SOUTH);
+    h.frame(); h.frame();
+    h.find("Выйти в меню?");
+    h.virtualPress(SDL_GAMEPAD_BUTTON_EAST);
+    auto* popup=ImGui::FindWindowByName("Выйти в меню?");
+    require(popup && !popup->Active && h.menu->visible() && h.menu->selectedTab()==3,
+            "Gamepad B cancels return confirmation and leaves the pause page open");
+    h.takeAction(mario::MenuAction::None,"Cancelling does not request return to title");
+    h.menu->close(); h.frame(); h.frame();
+
+    // Deliberately bind physical D-pad Down to Jump, South to Up and D-pad Up
+    // to Down. The title must still navigate with the physical direction keys.
+    auto mapped=h.live;
+    mapped.bindings[static_cast<int>(mario::Action::Jump)].pad=SDL_GAMEPAD_BUTTON_DPAD_DOWN;
+    mapped.bindings[static_cast<int>(mario::Action::Up)].pad=SDL_GAMEPAD_BUTTON_SOUTH;
+    mapped.bindings[static_cast<int>(mario::Action::Down)].pad=SDL_GAMEPAD_BUTTON_DPAD_UP;
+    mario::PresentationHud title;
+    title.valid=true; title.mode=0; title.task=3; title.demoTimer=0x18;
+    h.menu->setGameRunning(false);
+    h.menu->setSaveAvailable(false);
+    h.menu->setPresentationHud(title,{0,0,768,720}); h.frame(); h.frame();
+    auto* pad=h.pads.get();
+    auto* joystick=SDL_GetGamepadJoystick(pad);
+    auto sample=[&] {
+        SDL_UpdateJoysticks(); h.frame();
+        auto buttons=mario::readTitleControls(mapped,pad);
+        auto native=buttons;
+        h.menu->filterTitleControls(native);
+        require(!native.a && !native.u && !native.d && !native.start,"Title consumes pad controls");
+        return buttons;
+    };
+    auto axis=[&](Sint16 value) {
+        require(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTY,value),"Move virtual left stick vertically");
+        return sample();
+    };
+    auto button=[&](SDL_GamepadButton which,bool pressed) {
+        require(SDL_SetJoystickVirtualButton(joystick,which,pressed),"Set physical title button");
+        return sample();
+    };
+    sample();
+    for(int value : {2000,-2000,0}) {
+        const auto drift=axis(static_cast<Sint16>(value));
+        require(!drift.u && !drift.d && !h.menu->takeTitleActivity(),"Stick drift leaves title selection still");
+    }
+    const auto down=button(SDL_GAMEPAD_BUTTON_DPAD_DOWN,true);
+    require(mario::readControls(mapped,pad).a && down.d && !down.a,
+            "Remapped gameplay jump button still navigates down on the title");
+    button(SDL_GAMEPAD_BUTTON_DPAD_DOWN,false);
+    h.takeAction(mario::MenuAction::None,"Title direction does not jump into a game");
+    const auto confirm=button(SDL_GAMEPAD_BUTTON_SOUTH,true);
+    require(mario::readControls(mapped,pad).u && confirm.a && !confirm.u,
+            "Physical South still confirms when mapped to gameplay Up");
+    button(SDL_GAMEPAD_BUTTON_SOUTH,false);
+    h.takeAction(mario::MenuAction::StartGame,"Physical Down and South start an adventure");
+    require(h.menu->takeTitlePlayers()==1,"D-pad Down selects two players");
+    const auto up=button(SDL_GAMEPAD_BUTTON_DPAD_UP,true);
+    require(up.u && !up.d,"Physical D-pad Up still navigates up");
+    button(SDL_GAMEPAD_BUTTON_DPAD_UP,false);
+    require(axis(26000).d,"Left stick selects the next row");
+    sample(); // Holding the stick must not select another row.
+    axis(0);
+    require(axis(-26000).u,"Left stick selects the previous row");
+    axis(0);
+    button(SDL_GAMEPAD_BUTTON_SOUTH,true); button(SDL_GAMEPAD_BUTTON_SOUTH,false);
+    h.takeAction(mario::MenuAction::StartGame,"South confirms after stick navigation");
+    require(h.menu->takeTitlePlayers()==0,"D-pad Up and a stick round trip select one player");
 }
 void closedGamepadRegression(const std::filesystem::path& directory) {
     Harness h(directory / "closed-gamepad-settings.ini");
@@ -232,7 +377,7 @@ void closedGamepadRegression(const std::filesystem::path& directory) {
     const SDL_JoystickID id = SDL_AttachVirtualJoystick(&descriptor);
     require(id != 0, "Attach actual SDL virtual gamepad for closed-HUD regression");
     SDL_UpdateJoysticks(); h.frame(); h.frame(); h.frame();
-    require(h.pads.get() != nullptr, "Closed HUD selects virtual gamepad");
+    h.useController(id);
     SDL_Joystick* joystick = SDL_GetGamepadJoystick(h.pads.get());
     auto gameInput = [&](bool stick) {
         require(!h.menu->visible(), "Gameplay menu is closed before movement and jump");
@@ -294,6 +439,7 @@ void closedGamepadRegression(const std::filesystem::path& directory) {
     h.clickAt(hud->InnerRect.GetCenter());
     require(h.menu->visible() && h.menu->selectedTab() == 3, "Actual mouse click on HUD still opens game menu");
     h.menu->close(); h.frame(); h.frame(); gameInput(false); gameInput(true);
+    titleAndPauseGamepad(h);
     require(SDL_DetachVirtualJoystick(id), "Detach closed-HUD regression gamepad");
     SDL_UpdateJoysticks(); h.frame();
 }
@@ -434,7 +580,7 @@ int main(int argc, char** argv) {
             descriptor.name = "Mario menu interaction controller";
             SDL_JoystickID id = SDL_AttachVirtualJoystick(&descriptor);
             require(id != 0, "Attach real SDL virtual gamepad"); SDL_UpdateJoysticks(); h.frame();
-            require(h.pads.get() != nullptr, "Menu gamepad hotplug selects attached device");
+            h.useController(id);
             h.menu->open(); h.frame(); h.frame();
             h.virtualPress(SDL_GAMEPAD_BUTTON_DPAD_DOWN); h.virtualPress(SDL_GAMEPAD_BUTTON_SOUTH);
             h.takeAction(mario::MenuAction::SaveGame, "Virtual gamepad D-pad and A navigate to Save Game");
@@ -473,7 +619,9 @@ int main(int argc, char** argv) {
                     h.persisted().bindings[static_cast<int>(mario::Action::Jump)].pad == mario::PadRightTrigger,
                     "Trigger binding applies and persists through actual menu button");
             require(SDL_DetachVirtualJoystick(id), "Detach menu test gamepad"); SDL_UpdateJoysticks(); h.frame();
-            require(h.pads.get() == nullptr, "Menu backend safely renders after actual gamepad removal");
+            require(h.pads.devices().empty() ? h.pads.get()==nullptr :
+                    h.pads.get() && SDL_GamepadConnected(h.pads.get()) && SDL_GetGamepadID(h.pads.get())!=id,
+                    "Removing the test pad clears the selection or falls back to a live controller");
             h.menu->close(); h.frame();
         }
         SDL_Quit(); std::cout << "Mario menu interaction checks passed: " << checks << '\n'; return 0;

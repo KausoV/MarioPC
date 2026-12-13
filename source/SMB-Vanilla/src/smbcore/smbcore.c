@@ -878,12 +878,49 @@ static void viewport_seed_sprites(struct SMB_state *state) {
     if (state->rammem[0x2a + i]) viewport_seed_group(state, state->rammem[0x6f3 + i], 2, 13 + i);
   for (unsigned i = 0; i < 3; ++i)
     viewport_seed_group(state, state->rammem[0x6ee + i], 1, 22 + i);
+  const u8 *ram = state->rammem;
   for (unsigned i = 0; i < 2; ++i) {
-    if (state->rammem[0x26 + i]) viewport_seed_group(state, state->rammem[0x6ec + i], 4, 9 + i);
-    if (state->rammem[0x24 + i]) viewport_seed_group(state, state->rammem[0x6f1 + i], 4, 7 + i);
+    const unsigned alt = ram[0x6ec + i];
+    if (ram[0x26 + i]) viewport_seed_group(state, alt, 4, 9 + i);
+    if (!ram[0x24 + i]) continue;
+    // The last flight cell can still be visible on the collision tick.
+    // Impacts borrow the four block cells only until a block or award
+    // overwrites them. Use the saved sprite patterns to distinguish them.
+    const unsigned flight = ram[0x6f1 + i];
+    if (ram[0x24 + i] <= 0x80 && !(flight & 3)) {
+      const u8 tile = ram[0x201 + flight];
+      if (tile == 0x64 || tile == 0x65) viewport_seed_group(state, flight, 1, 7 + i);
+    }
+    if (ram[0x24 + i] < 0x80 || alt > 240 || (alt & 3)) continue;
+    const u8 *burst = ram + 0x200 + alt;
+    if (burst[1] >= 0x66 && burst[1] <= 0x68 && burst[5] == burst[1] &&
+        burst[9] == burst[1] && burst[13] == burst[1] &&
+        burst[2] == 2 && burst[6] == 0x82 && burst[10] == 0x42 && burst[14] == 0xc2)
+      viewport_seed_group(state, alt, 4, 7 + i);
   }
   for (unsigned i = 0; i < 6; ++i)
     if (state->rammem[0xf + i]) viewport_seed_group(state, state->rammem[0x6e5 + i], 6, i + 1);
+  // A paused redraw after loading or resizing has no sprite-write history.
+  // An award may still occupy either an enemy pair or a borrowed block
+  // pair, even though its pickup slot is no longer active.
+  for (unsigned i = 0; i < 6; ++i) {
+    if (!ram[0x110 + i]) continue; // FloateyNum_Control
+    const u8 x = ram[0x117 + i], y = ram[0x11e + i];
+    const unsigned offsets[] = {ram[0x6e5 + i], ram[0x6ec], ram[0x6ed]};
+    for (unsigned j = 0; j < 3; ++j) {
+      const unsigned offset = offsets[j];
+      if (offset > 248 || (offset & 3)) continue;
+      const u8 *pair = ram + 0x200 + offset;
+      if (pair[2] != 2 || pair[6] != 2 || pair[0] != pair[4] ||
+          (pair[0] != (u8)(y - 8) && pair[0] != (u8)(y - 9)) ||
+          pair[3] != x || pair[7] != (u8)(x + 8)) continue;
+      if ((pair[1] >= 0xf6 && pair[1] <= 0xfa && (pair[5] == 0x50 || pair[5] == 0xfb)) ||
+          (pair[1] == 0xfd && pair[5] == 0xfe)) {
+        viewport_seed_group(state, offset, 2, i + 1);
+        break;
+      }
+    }
+  }
   viewport_seed_group(state, state->rammem[0x6e4], 8, 0);
 }
 void SMB_set_viewport_width(struct SMB_state *state, int width) {

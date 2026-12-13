@@ -13,9 +13,14 @@ struct Scenery {
     std::uint64_t frame = 0;
     bool night = false;
     LanternLight lantern{};
+    float signalLift = 0;
+    void readSignalLamp(const unsigned char* ram);
 };
 
 // The stage is read only. Coordinates are in native pixels; the RGB frame is 4x.
+// Warm a single upcoming scene while its title or transition is visible.
+void prepareBackground(int width, int height, const Scenery& scene);
+void finishBackgroundWork();
 void background(std::vector<unsigned char>& rgb, int width, int height, const Scenery& scene);
 unsigned visualMetatile(const unsigned char* ram, const unsigned char quad[4],
                         unsigned palette, unsigned collision);
@@ -36,8 +41,6 @@ using LandmarkCoverage = std::array<std::uint16_t, TerrainWindow::MaxColumns>;
 // Only cells incorporated into a complete landmark are suppressed in the tile pass.
 LandmarkCoverage drawFinishLandmarks(std::vector<unsigned char>& rgb, int width, int height,
                                      const Scenery& scene, const TerrainWindow& window);
-void drawSignalLampCell(std::vector<unsigned char>& rgb, int width, int height, const Scenery& scene,
-                        int x, int y, int row);
 void drawShelfSupports(std::vector<unsigned char>& rgb,int width,int height,const Scenery& scene,
                       const TerrainWindow& window);
 // Opaque back rim and hollow interior where a travelling actor remains visible.
@@ -54,4 +57,5 @@ void drawElderwood(std::vector<unsigned char>& rgb,int width,int height,const Sc
 // Render one latched 8x8 sprite cell of a bouncing 16x16 terrain block.
 void movingTerrainCell(std::vector<unsigned char>& rgb, int width, int height, const Scenery& scene,
                        int x, int y, unsigned material, int partX, int partY, int restY);
+void prepareTerrain(const Scenery& scene);
 } // namespace iskra

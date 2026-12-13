@@ -13,6 +13,16 @@
       165,
       193,
       211
+    ],
+    "compared_stage_states": 32,
+    "compared_at_frame": 280,
+    "continued_inside_passage_after_ticks": [
+      1,
+      30
+    ],
+    "save_formats_checked": [
+      "ISKVS005",
+      "ISKVS006"
     ]
   },
   "sprites": {
@@ -26,7 +36,30 @@
     "highlands": 14,
     "embedded": true,
     "finish_landmarks": 4,
-    "chapter_opening": 1
+    "chapter_opening": 1,
+    "panoramas_and_masonry": [
+      "grotto",
+      "reef",
+      "sanctum",
+      "masonry",
+      "sky"
+    ],
+    "bestiary": [
+      "hunters",
+      "core",
+      "fauna",
+      "relics",
+      "pack"
+    ],
+    "guardian": [
+      "head",
+      "armour",
+      "boot",
+      "lantern"
+    ],
+    "interface": [
+      "wordmark"
+    ]
   },
   "old_and_new_save_continuation": true,
   "chapter_stories": 32,
@@ -37,11 +70,155 @@
   },
   "ctest_passed": 23,
   "portable": {
-    "zip_sha256": "df79f44505bece64fe2a231b4fbf49d9a6f430362c12608913aef03a40b5d339",
-    "exe_sha256": "b9a746743272525f28158075521cabafcb0d6853aef54d253e0ed03091a0b864",
-    "frames": 310,
+    "zip_sha256": "907b4c22cf5f35e5ce0c50c153407ab41ed8dce0607fa6e98b5ec4591d3085a0",
+    "exe_sha256": "6cae6e1e508d16b71346f947c3cec8cdb2a884d3a6b60cfbce686beed72d67ae",
+    "frames": 320,
     "audio": true,
-    "mean_frame_work_ms": 1.88131,
-    "p95_frame_work_ms": 2.6764
+    "profile": "performance.json",
+    "from_extracted_zip": true
+  },
+  "build_date": "2026-12-13",
+  "ctest_failed": 0,
+  "profile": {
+    "driver": "SDL hidden window",
+    "input": "tests/iskra_pipe_passage.py FIRST_TRAIL",
+    "vsync": false,
+    "smart_enemies": false,
+    "frames": 1100,
+    "work_sample": "last 600 frames, excludes present and pacing",
+    "manual_playthrough": false
+  },
+  "pickup_awards": {
+    "graphics_width": 1708,
+    "growth_frames": [
+      503,
+      505,
+      510
+    ],
+    "extra_life_frames": [
+      875,
+      885,
+      890
+    ],
+    "offset_checked_px": 1024,
+    "misplaced_glyph_pixels": 0,
+    "life_counter": [
+      3,
+      4
+    ],
+    "scripted_replay_frames": [
+      837,
+      864,
+      875,
+      885,
+      890
+    ]
+  },
+  "finish_lantern": {
+    "trail": "1.1",
+    "frames": [
+      8,
+      76,
+      108
+    ],
+    "tested_windows": [
+      "960x540",
+      "2560x1080"
+    ],
+    "save_frame": 76,
+    "resumed_ticks": 32,
+    "same_image_as_uninterrupted": true
+  },
+  "fire_pickup": {
+    "trail": "1.2",
+    "fixture": "powered guardian below first row of blocks, no enemies",
+    "shot_capture_frames": [
+      187,
+      189,
+      192,
+      204,
+      205,
+      215
+    ],
+    "left_shot_frame": 198,
+    "impact_frames": [
+      227,
+      229,
+      231
+    ],
+    "save_frame": 226,
+    "resumed_ticks": 1,
+    "matched_continuous_frame": [
+      "960x540",
+      "2560x1080"
+    ],
+    "prior_build_save_tested": true,
+    "pickup_edges_frames": 8,
+    "backgrounds": [
+      35,
+      211
+    ]
+  },
+  "guardian": {
+    "actions": 11,
+    "frames_per_action": 8,
+    "heights": [
+      64,
+      96,
+      128
+    ],
+    "width": 64,
+    "wick_positions": 264,
+    "unchanged_other_frames": 296,
+    "directions": [
+      "left",
+      "right"
+    ],
+    "check": "tests/iskra_actor_checks.cpp handheldLamp",
+    "prior_build_save_at_frame": 226,
+    "replay_continuation_frame": 227,
+    "launch_verified_at_frame": 187
+  },
+  "interface": {
+    "tested_sizes": [
+      [
+        512,
+        480
+      ],
+      [
+        960,
+        540
+      ],
+      [
+        1920,
+        1080
+      ],
+      [
+        2560,
+        1080
+      ]
+    ],
+    "title_continue_loaded_at_frame": 320,
+    "title_continue_matches_save": true,
+    "two_player_start": true,
+    "manual_pad_test": false,
+    "navigation_test": "SDL virtual gamepad, tests/menu_checks.cpp",
+    "controls_checked": [
+      "D-pad",
+      "left stick",
+      "A",
+      "B",
+      "LB",
+      "RB",
+      "remapping",
+      "movement with jump after closing pause"
+    ]
+  },
+  "monsters": {
+    "appearances": 18,
+    "gameplay_types_with_variants": 7,
+    "new_appearances": 11,
+    "new_frames": 88,
+    "preserves_appearance_on_turn_and_scroll": true
   }
 }

@@ -10,12 +10,15 @@
 #include <cmath>
 #include <cstdio>
 #include <utility>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 
 namespace mario {
 namespace {
 const ImVec4 Accent(1.0f, 0.84f, 0.54f, 1.0f);
-const ImVec4 Muted(0.73f, 0.68f, 0.81f, 1.0f);
-const ImVec4 Good(0.44f, 0.84f, 0.62f, 1.0f);
+const ImVec4 Muted(0.70f, 0.79f, 0.84f, 1.0f);
+const ImVec4 Good(0.52f, 0.90f, 0.81f, 1.0f);
 const ImVec4 Warning(1.0f, 0.73f, 0.34f, 1.0f);
 bool videoChanged(const Settings& a, const Settings& b) {
     return a.monitor != b.monitor || a.screen_mode != b.screen_mode || a.width != b.width ||
@@ -56,25 +59,125 @@ void setupStyle() {
     s.WindowRounding = 22; s.ChildRounding = 14; s.FrameRounding = 12;
     s.PopupRounding = 18; s.GrabRounding = 9; s.TabRounding = 12;
     s.WindowBorderSize = 1; s.ChildBorderSize = 0; s.ScrollbarSize = 11;
-    s.Colors[ImGuiCol_WindowBg] = ImVec4(0.085f, 0.075f, 0.13f, 0.72f);
-    s.Colors[ImGuiCol_ChildBg] = ImVec4(0.21f, 0.17f, 0.27f, 0.34f);
-    s.Colors[ImGuiCol_PopupBg] = ImVec4(0.13f, 0.12f, 0.20f, 0.98f);
-    s.Colors[ImGuiCol_Border] = ImVec4(0.75f, 0.63f, 0.84f, 0.35f);
-    s.Colors[ImGuiCol_FrameBg] = ImVec4(0.15f, 0.18f, 0.23f, 1.0f);
-    s.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.23f, 0.27f, 0.34f, 1.0f);
-    s.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.28f, 0.31f, 0.38f, 1.0f);
-    s.Colors[ImGuiCol_Button] = ImVec4(0.17f, 0.20f, 0.26f, 1.0f);
-    s.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.27f, 0.31f, 0.39f, 1.0f);
-    s.Colors[ImGuiCol_ButtonActive] = ImVec4(0.35f, 0.39f, 0.47f, 1.0f);
-    s.Colors[ImGuiCol_Header] = ImVec4(0.31f, 0.22f, 0.43f, 1.0f);
-    s.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.40f, 0.28f, 0.53f, 1.0f);
-    s.Colors[ImGuiCol_HeaderActive] = ImVec4(0.48f, 0.34f, 0.61f, 1.0f);
-    s.Colors[ImGuiCol_CheckMark] = Accent; s.Colors[ImGuiCol_SliderGrab] = Accent;
-    s.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.86f, 0.35f, 1.0f);
-    s.Colors[ImGuiCol_Text] = ImVec4(0.94f, 0.95f, 0.98f, 1.0f);
-    s.Colors[ImGuiCol_TextDisabled] = Muted; s.Colors[ImGuiCol_NavCursor] = Accent;
-    s.Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.025f, 0.030f, 0.050f, 0.75f);
-    s.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.20f, 0.24f, 0.30f, 0.22f);
+    const auto midnight = ImVec4(.048f,.088f,.143f,.99f);
+    s.Colors[ImGuiCol_WindowBg] = midnight;
+    s.Colors[ImGuiCol_ChildBg] = ImVec4(0,0,0,0);
+    s.Colors[ImGuiCol_PopupBg] = midnight;
+    s.Colors[ImGuiCol_TitleBg] = s.Colors[ImGuiCol_TitleBgActive] = ImVec4(.09f,.19f,.24f,1);
+    s.Colors[ImGuiCol_Border] = ImVec4(.56f,.76f,.79f,.25f);
+    s.Colors[ImGuiCol_FrameBg] = ImVec4(.10f,.18f,.24f,.94f);
+    s.Colors[ImGuiCol_FrameBgHovered] = ImVec4(.14f,.27f,.32f,1);
+    s.Colors[ImGuiCol_FrameBgActive] = ImVec4(.18f,.33f,.38f,1);
+    s.Colors[ImGuiCol_Button] = ImVec4(.12f,.20f,.27f,.95f);
+    s.Colors[ImGuiCol_ButtonHovered] = ImVec4(.17f,.34f,.39f,1);
+    s.Colors[ImGuiCol_ButtonActive] = ImVec4(.14f,.29f,.31f,1);
+    s.Colors[ImGuiCol_Header] = ImVec4(.13f,.29f,.32f,1);
+    s.Colors[ImGuiCol_HeaderHovered] = ImVec4(.19f,.37f,.40f,1);
+    s.Colors[ImGuiCol_HeaderActive] = ImVec4(.17f,.32f,.38f,1);
+    s.Colors[ImGuiCol_Text] = ImVec4(.95f,.97f,.96f,1);
+    s.Colors[ImGuiCol_TextDisabled] = Muted;
+    s.Colors[ImGuiCol_NavCursor] = Accent;
+    s.Colors[ImGuiCol_CheckMark] = s.Colors[ImGuiCol_SliderGrab] = Good;
+    s.Colors[ImGuiCol_SliderGrabActive] = Accent;
+    s.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0,0,0,.1f);
+    s.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(.29f,.50f,.53f,.78f);
+    s.Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(.015f,.033f,.06f,.78f);
+    s.Colors[ImGuiCol_TableHeaderBg] = ImVec4(.14f,.32f,.35f,.48f);
+    s.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(.22f,.33f,.41f,.18f);
+    s.FrameRounding = 5; s.PopupRounding = 10; s.FrameBorderSize = 1;
+}
+
+// Draw the same icons in the title and pause menus at the local font scale.
+enum class Glyph { Play, Solo, Duo, Rules, Screen, Keys, Pad, Options, Save, Load, Home, Quit, Pause };
+void icon(ImDrawList* dl, Glyph kind, ImVec2 origin, float size, ImU32 color) {
+    const float k=size/24.f, t=std::max(1.2f,1.8f*k);
+    auto p=[&](float x,float y){return ImVec2(origin.x+(x-12)*k,origin.y+(y-12)*k);};
+    auto line=[&](float x,float y,float a,float b){dl->AddLine(p(x,y),p(a,b),color,t);};
+    auto circle=[&](float x,float y,float r){dl->AddCircle(p(x,y),r*k,color,20,t);};
+    auto box=[&](float x,float y,float a,float b){dl->AddRect(p(x,y),p(a,b),color,2*k,t);};
+    switch(kind) {
+    case Glyph::Play: dl->AddTriangleFilled(p(6,2),p(21,12),p(6,22),color);break;
+    case Glyph::Solo:
+        box(2,6,22,18);line(12,6,12,2);line(10,2,14,2);line(8,10,8,14);line(16,10,16,14);
+        line(7,21,17,21);break;
+    case Glyph::Duo:
+        for(int x:{7,17}) {
+            circle(float(x),8,3.8f);
+            dl->AddBezierCubic(p(x-5,20),p(x-5,12),p(x+5,12),p(x+5,20),color,t,12);
+        }break;
+    case Glyph::Options:
+        circle(12,12,7.2f);circle(12,12,2.7f);
+        for(int i=0;i<8;i++){float x=std::cos(i*.785398f),y=std::sin(i*.785398f);
+            dl->AddLine(p(12+x*7,12+y*7),p(12+x*10,12+y*10),color,1.6f*t);}
+        break;
+    case Glyph::Home:
+        line(1,12,12,2);line(12,2,23,12);line(5,9,5,21);line(19,9,19,21);line(4,21,20,21);
+        line(12,15,12,21);break;
+    case Glyph::Quit:
+        dl->PathArcTo(origin,9*k,-.9f,4.04f,26);dl->PathStroke(color,t);
+        line(12,1,12,12);break;
+    case Glyph::Save:
+        box(3,3,21,21);line(7,3,7,9);line(7,9,16,9);line(16,9,16,3);box(7,14,17,21);break;
+    case Glyph::Load:
+        dl->PathArcTo(origin,9*k,-2.75f,2.45f,26);dl->PathStroke(color,t);
+        line(3,3,3,10);line(3,9,9,9);line(12,6,12,12);line(12,12,16,15);break;
+    case Glyph::Pause:
+        for(float x:{6.f,14.f})dl->AddRectFilled(p(x,4),p(x+4,20),color,k);
+        break;
+    case Glyph::Screen:
+        box(2,4,22,17);line(12,17,12,21);line(7,21,17,21);break;
+    case Glyph::Keys:
+        box(1,5,23,19);line(7,15,17,15);
+        for(int y:{9,12})for(int x=5;x<22;x+=4)dl->AddCircleFilled(p(x,y),k,color,5);
+        break;
+    case Glyph::Pad:
+        dl->AddRect(p(1,5),p(23,19),color,5*k,t);line(5,12,11,12);line(8,9,8,15);
+        for(int x:{15,18})dl->AddCircleFilled(p(x,28-x),k*1.35f,color,8);
+        break;
+    case Glyph::Rules:
+        for(int i=0;i<3;i++){float y=5+i*7, x=i==1?16.f:8.f;
+            line(2,y,x-3,y);line(x+3,y,22,y);circle(x,y,2.7f);}
+        break;
+    }
+}
+// Transparent ImGui buttons keep normal focus, accessibility and hit testing.
+// Only the paint is custom; all input still goes through the button.
+bool choiceButton(const char* label, Glyph symbol, ImVec2 size, bool title, bool selected=false) {
+    auto* dl=ImGui::GetWindowDrawList();
+    const float h=size.y;
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
+    for(auto color:{ImGuiCol_Button,ImGuiCol_ButtonActive,ImGuiCol_ButtonHovered,ImGuiCol_Text,ImGuiCol_NavCursor})
+        ImGui::PushStyleColor(color,IM_COL32(0,0,0,0));
+    const bool hit=ImGui::Button(label,size);
+    ImGui::PopStyleColor(5); ImGui::PopStyleVar();
+    const auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();
+    const bool hover=ImGui::IsItemHovered(), down=ImGui::IsItemActive();
+    const bool active=title?selected:(ImGui::IsItemFocused()||hover);
+    auto rgba=[](ImU32 value){return ImGui::GetColorU32(value);};
+    const auto ink=rgba(active?IM_COL32(28,30,39,255):
+              symbol==Glyph::Quit&&!title?IM_COL32(255,168,152,255):IM_COL32(245,242,233,255));
+    const auto accent=active?ink:rgba(hover?IM_COL32_WHITE:IM_COL32(155,226,209,255));
+    const float notch=h*.16f;
+    const ImVec2 outline[]={{a.x+notch,a.y},{b.x-notch,a.y},{b.x,a.y+notch},{b.x,b.y-notch},
+        {b.x-notch,b.y},{a.x+notch,b.y},{a.x,b.y-notch},{a.x,a.y+notch}};
+    const auto fill=active?(down?IM_COL32(218,160,79,255):IM_COL32(255,215,140,255)):
+                    hover?IM_COL32(30,68,80,252):title?IM_COL32(11,26,43,196):IM_COL32(30,53,70,192);
+    dl->AddConvexPolyFilled(outline,8,rgba(fill));
+    if(active) dl->AddLine({a.x+notch,a.y+1},{b.x-notch,a.y+1},rgba(IM_COL32(255,244,198,200)),1.2f);
+    const auto edge=active?IM_COL32(255,236,176,255):hover?IM_COL32(133,222,210,220):IM_COL32(148,185,196,85);
+    dl->AddPolyline(outline,8,rgba(edge),std::max(1.f,h*.026f),ImDrawFlags_Closed);
+    const float mid=(a.y+b.y)*.5f;
+    icon(dl,symbol,{a.x+h*.7f,mid},h*(title?.50f:.415f),accent);
+    const float font=ImGui::GetFontSize()*(title?1.f:1.24f);
+    const auto text=ImGui::GetFont()->CalcTextSizeA(font,1e5f,0,label);
+    const float fit=std::min(1.f,(b.x-a.x-1.95f*h)/std::max(1.f,text.x));
+    dl->AddText(ImGui::GetFont(),font*fit,{a.x+h*1.28f,mid-font*fit*.5f},ink,label);
+    if(active) {
+        const float x=b.x-h*.52f;
+        const ImVec2 points[]={{x-h*.09f,mid-h*.13f},{x+h*.04f,mid},{x-h*.09f,mid+h*.13f}};
+        dl->AddPolyline(points,3,ink,std::max(1.5f,h*.05f));
+    }
+    return hit;
 }
 }
 
@@ -85,12 +188,12 @@ struct SettingsMenu::Impl {
     Settings& live;
     std::filesystem::path configPath;
     Gamepads& gamepads;
+    bool padHints = gamepads.get() != nullptr;
     ImGuiContext* context = nullptr;
     GlassBackdrop backdrop;
     SDL_Texture* titlePoster = nullptr;
-    bool posterRequested = false;
+    SDL_Texture* wordmark = nullptr;
     SDL_Texture* chapterPoster = nullptr;
-    bool chapterPosterRequested = false;
     PresentationHud presentationHud;
     SDL_FRect presentationDest{};
     Settings draft, previous;
@@ -115,6 +218,14 @@ struct SettingsMenu::Impl {
     Impl(SDL_Window* w, SDL_Renderer* r, SDL_Texture* t, Settings& s,
          const std::filesystem::path& path, Gamepads& pads)
         : window(w), renderer(r), texture(t), live(s), configPath(path), gamepads(pads), backdrop(r), draft(s) {
+        // Decode both full-screen paintings before the gameplay clock starts.
+        titlePoster = loadPoster(IskraTitlePoster, sizeof IskraTitlePoster);
+        chapterPoster = loadPoster(IskraChapterPoster, sizeof IskraChapterPoster);
+        const auto res=FindResourceW(nullptr,L"WORDMARK",MAKEINTRESOURCEW(10));
+        if(res) {
+            const auto data=LoadResource(nullptr,res);
+            if(data) wordmark=loadPoster(static_cast<const unsigned char*>(LockResource(data)),SizeofResource(nullptr,res));
+        }
         IMGUI_CHECKVERSION(); context = ImGui::CreateContext(); ImGui::SetCurrentContext(context);
         auto& io = ImGui::GetIO(); io.IniFilename = nullptr; io.LogFilename = nullptr;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
@@ -125,25 +236,14 @@ struct SettingsMenu::Impl {
         ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
     }
     ~Impl() {
+        SDL_DestroyTexture(wordmark);
         SDL_DestroyTexture(titlePoster);
         SDL_DestroyTexture(chapterPoster);
         if (pending) revert(); ImGui::SetCurrentContext(context);
         ImGui_ImplSDLRenderer3_Shutdown(); ImGui_ImplSDL3_Shutdown(); ImGui::DestroyContext(context);
     }
     bool button(const char* label, const ImVec2& size = ImVec2(0,0)) {
-        auto* draw = ImGui::GetWindowDrawList(); ImDrawListSplitter layers;
-        layers.Split(draw,2); layers.SetCurrentChannel(draw,1);
-        const ImVec4 base = ImGui::GetStyleColorVec4(ImGuiCol_Button);
-        ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(base.x,base.y,base.z,0.13f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(0.55f,0.77f,0.98f,0.20f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,ImVec4(0.60f,0.83f,1.0f,0.30f));
-        const bool pressed = ImGui::Button(label,size); ImGui::PopStyleColor(3);
-        const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-        const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
-        layers.SetCurrentChannel(draw,0);
-        const ImU32 tint = ImGui::ColorConvertFloat4ToU32(ImVec4(base.x,base.y,base.z,active?0.32f:(hovered?0.27f:0.20f)));
-        drawGlassPanel(draw,&backdrop,min,max,ImGui::GetStyle().FrameRounding,tint,ImGui::GetStyle().Alpha);
-        layers.Merge(draw); return pressed;
+        return ImGui::Button(label,size);
     }
     void message(std::string text, bool error = false) { status = std::move(text); statusError = error; }
     void cancelCapture() {
@@ -154,7 +254,7 @@ struct SettingsMenu::Impl {
         if (isOpen) { tab = std::clamp(index, 0, 4); focusGameAction = tab == 3; return; }
         draft = live; tab = std::clamp(index, 0, 4); focusGameAction = tab == 3; action = MenuAction::None; monitors = displays(); lastMonitorCheck = SDL_GetTicks();
         cheatCode[0] = 0;
-        status.clear(); isOpen = true; quit = false; cancelCapture();
+        focusContent=tab!=3; status.clear(); isOpen = true; quit = false; cancelCapture();
     }
     void close() {
         if (pending) revert(); cancelCapture(); returnConfirmation = false; openReturnConfirmation = false;
@@ -249,7 +349,13 @@ struct SettingsMenu::Impl {
     }
     bool event(const SDL_Event& e) {
         ImGui::SetCurrentContext(context); ImGui_ImplSDL3_ProcessEvent(&e);
+        if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) padHints = false;
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e.type == SDL_EVENT_GAMEPAD_ADDED ||
+            (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(e.gaxis.value)) > 16000)) padHints = true;
         if (captureAction >= 0) {
+            if (capturePad && e.type == SDL_EVENT_GAMEPAD_REMOVED && !gamepads.get()) {
+                cancelCapture(); message("Геймпад отключён."); return true;
+            }
             if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) {
                 cancelCapture(); message("Назначение отменено."); return true;
             }
@@ -258,6 +364,10 @@ struct SettingsMenu::Impl {
                 else if (e.key.scancode != SDL_SCANCODE_UNKNOWN) captured(static_cast<int>(e.key.scancode)); return true;
             }
             SDL_Gamepad* selected = gamepads.get(); SDL_JoystickID selectedID = selected ? SDL_GetGamepadID(selected) : 0;
+            if (!capturePad && candidate < 0 && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+                e.gbutton.which == selectedID && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
+                cancelCapture(); message("Назначение отменено."); return true;
+            }
             if (candidate < 0 && capturePad && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.which == selectedID) {
                 if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START)
                     message("Кнопка Start открывает меню игры. Выберите другую кнопку.", true);
@@ -271,11 +381,30 @@ struct SettingsMenu::Impl {
         }
         return isOpen;
     }
+    enum class Entry { Continue, New, Pair, Options, Quit };
+    struct TitleItem { Entry id; const char* text; Glyph glyph; };
+    static constexpr TitleItem choices[]={
+        {Entry::Continue,"Продолжить",Glyph::Play},
+        {Entry::New,"Новая игра",Glyph::Solo},
+        {Entry::Pair,"Вдвоём по очереди",Glyph::Duo},
+        {Entry::Options,"Настройки",Glyph::Options},
+        {Entry::Quit,"Выход",Glyph::Quit}
+    };
+    int choiceCount() const { return IM_ARRAYSIZE(choices)-(saveAvailable?0:1); }
+    const TitleItem& choiceAt(int index) const { return choices[index+(saveAvailable?0:1)]; }
     void activateTitleChoice(int choice) {
         titleActivity = true;
-        titleChoice = std::clamp(choice,0,2);
-        if (titleChoice == 2) { gameRunning = false; open(4); }
-        else { pendingTitlePlayers = titleChoice; action = MenuAction::StartGame; }
+        titleChoice = std::clamp(choice,0,choiceCount()-1);
+        pendingTitlePlayers = -1;
+        switch(choiceAt(titleChoice).id) {
+        case Entry::Continue: action=MenuAction::LoadGame; break;
+        case Entry::New: case Entry::Pair:
+            pendingTitlePlayers=choiceAt(titleChoice).id==Entry::Pair?1:0;
+            action=MenuAction::StartGame;
+            break;
+        case Entry::Options: gameRunning=false;open(4);break;
+        case Entry::Quit: action=MenuAction::QuitDesktop;break;
+        }
     }
     void filterTitleControls(SMB_buttons& buttons) {
         const auto current = buttons;
@@ -284,7 +413,7 @@ struct SettingsMenu::Impl {
             return;
         }
         if (!titleWasReady) {
-            titleChoice = std::clamp(presentationHud.titlePlayers,0,1);
+            titleChoice = saveAvailable ? 0 : std::clamp(presentationHud.titlePlayers,0,1);
             previousTitleButtons = {};
             titleWasReady = true;
         }
@@ -298,29 +427,25 @@ struct SettingsMenu::Impl {
             buttons.b = presentationHud.worldSelectAvailable && current.b &&
                         !current.u && !current.d && !current.l && !current.r &&
                         !current.a && !current.start && !current.select;
-            if (next != previous) { titleChoice = (titleChoice + (next ? 1 : 2)) % 3; titleActivity = true; }
+            if (next != previous) { titleChoice = (titleChoice + (next ? 1 : choiceCount()-1)) % choiceCount(); titleActivity = true; }
             if ((current.a && !previousTitleButtons.a) ||
                 (current.start && !previousTitleButtons.start)) activateTitleChoice(titleChoice);
         }
         previousTitleButtons = current;
     }
     void rulesTab() {
-        wrappedHint("Эти правила можно изменить до начала игры и во время паузы.");
-        ImGui::Spacing();
-        ImGui::TextColored(Accent, "%s", "Путь хранителя");
-        wrappedHint("Иди к маяку в конце каждой тропы. Удерживай прыжок, чтобы подняться выше. Набери разбег перед широким разрывом.");
-        ImGui::Spacing();
+        ImGui::TextColored(Accent,"Время на тропе");
         ImGui::Checkbox("Прохождение без таймера", &draft.no_timer);
-        wrappedHint(draft.no_timer ? "Время прохождения не ограничено." : "Уровень нужно пройти до окончания времени.");
-        ImGui::Spacing();
-        ImGui::TextUnformatted("ИИ противников");
+        wrappedHint(draft.no_timer ? "Можно исследовать лес сколько угодно." : "Дойди до маяка, пока не истекло время.");
+        ImGui::Spacing();ImGui::Separator();ImGui::Spacing();
+        ImGui::TextColored(Accent,"ИИ противников");
         int intelligence = draft.smart_enemies ? 1 : 0;
         const char* choices[] = {"Стандартный", "Повышенный"};
         ImGui::SetNextItemWidth(-1);
         if (ImGui::Combo("##enemy_intelligence", &intelligence, choices, 2)) draft.smart_enemies = intelligence == 1;
         wrappedHint(draft.smart_enemies ?
-            "Обитатели леса преследуют путника и ищут безопасный спуск." :
-            "Обитатели леса патрулируют привычные тропы.");
+            "Враги преследуют Искру и ищут безопасный спуск." :
+            "Враги патрулируют привычные тропы.");
     }
     void screenTab() {
         const DisplayInfo* display = monitor();
@@ -373,7 +498,7 @@ struct SettingsMenu::Impl {
                 }
                 ImGui::EndCombo();
             }
-            ImGui::EndDisabled(); row("Частота обновления"); ImGui::BeginDisabled(draft.screen_mode != 2);
+            ImGui::EndDisabled(); row("Частота"); ImGui::BeginDisabled(draft.screen_mode != 2);
             std::vector<float> rates = {0};
             if (display) for (const auto& m : display->modes) if (m.width == draft.width && m.height == draft.height) rates.push_back(m.refresh_rate);
             std::sort(rates.begin(), rates.end());
@@ -388,19 +513,19 @@ struct SettingsMenu::Impl {
             }
             ImGui::EndDisabled(); row("Масштабирование");
             const char* scaling[] = {"Целые пиксели", "Сохранить пропорции", "Широкий обзор"}; ImGui::Combo("##scaling", &draft.scaling, scaling, 3);
-            row("Фильтр изображения"); const char* filters[] = {"Чёткие пиксели", "Сглаживание"}; ImGui::Combo("##filter", &draft.filter, filters, 2);
+            row("Фильтр"); const char* filters[] = {"Чёткие пиксели", "Сглаживание"}; ImGui::Combo("##filter", &draft.filter, filters, 2);
             row("Синхронизация"); ImGui::Checkbox("VSync — без разрывов", &draft.vsync); ImGui::EndTable();
         }
         ImGui::Spacing();
         if (draft.scaling == 2) {
-            ImGui::PushStyleColor(ImGuiCol_Text, Warning); ImGui::TextWrapped("На широком экране видно больше уровня по бокам. Персонажи и блоки сохраняют пропорции."); ImGui::PopStyleColor();
+            ImGui::PushStyleColor(ImGuiCol_Text, Warning); ImGui::TextWrapped("Широкий обзор открывает больше мира по бокам."); ImGui::PopStyleColor();
         } else if (draft.scaling == 0) wrappedHint("Целый масштаб сохраняет чёткие пиксели. По краям могут появиться поля.");
         else wrappedHint("Изображение сохраняет пропорции оригинальной игры 256 × 240.");
         if (draft.screen_mode == 1) wrappedHint("Режим без рамки использует размер рабочего стола.");
         else if (draft.screen_mode == 2) wrappedHint("Новый режим экрана нужно подтвердить в течение 15 секунд.");
     }
     void keyboardTab() {
-        wrappedHint("Выберите ячейку и нажмите новую клавишу. Для действия доступны две привязки."); ImGui::Spacing();
+        wrappedHint("Выберите ячейку и нажмите клавишу. Esc отменяет назначение.");
         if (ImGui::BeginTable("keyboard", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {
             ImGui::TableSetupColumn("Действие", ImGuiTableColumnFlags_WidthStretch, 0.34f);
             ImGui::TableSetupColumn("Основная", ImGuiTableColumnFlags_WidthStretch, 0.33f);
@@ -410,6 +535,7 @@ struct SettingsMenu::Impl {
                 ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(actionLabel(static_cast<Action>(a)));
                 for (int slot = 0; slot < 2; ++slot) {
                     ImGui::TableSetColumnIndex(slot + 1); ImGui::PushID(slot);
+                    if (focusContent && a == 0 && slot == 0) ImGui::SetKeyboardFocusHere();
                     std::string label = keyLabel(static_cast<SDL_Scancode>(binding(a, slot, false)));
                     float width = ImGui::GetContentRegionAvail().x;
                     if (button(fitLabel(label, width - ImGui::GetStyle().FramePadding.x * 2).c_str(), ImVec2(-1, 0))) startCapture(a, slot, false);
@@ -419,7 +545,6 @@ struct SettingsMenu::Impl {
             }
             ImGui::EndTable();
         }
-        ImGui::Spacing(); wrappedHint("Esc — закрыть / отменить назначение. F1 — меню игры. F2, F11 и F12 — команды игры.");
     }
     void gamepadTab() {
         auto devices = gamepads.devices(); SDL_Gamepad* selected = gamepads.get();
@@ -437,8 +562,8 @@ struct SettingsMenu::Impl {
         }
         selected = gamepads.get();
         if (selected) {
-            ImGui::PushStyleColor(ImGuiCol_Text, Good); ImGui::TextWrapped("Подключён: %s", SDL_GetGamepadName(selected)); ImGui::PopStyleColor();
-        } else wrappedHint("Геймпад не подключён. Подключите устройство по USB или Bluetooth.");
+            ImGui::PushStyleColor(ImGuiCol_Text, Good); ImGui::TextWrapped("Подключён  ·  %s", SDL_GetGamepadName(selected)); ImGui::PopStyleColor();
+        } else wrappedHint("Подключите геймпад через USB или Bluetooth.");
         ImGui::Checkbox("Левый стик", &draft.stick);
         tooltip("Использовать левый стик для перемещения. Крестовина работает всегда.");
         if (ImGui::GetContentRegionAvail().x > 380) { ImGui::SameLine(); ImGui::SetNextItemWidth(-1); }
@@ -451,23 +576,95 @@ struct SettingsMenu::Impl {
             ImGui::ProgressBar(std::min(1.0f, std::max(x, y)), ImVec2(-1, 5), "");
         }
         ImGui::Spacing();
-        if (ImGui::BeginTable("padbindings", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {
-            ImGui::TableSetupColumn("Действие", ImGuiTableColumnFlags_WidthStretch, 0.44f);
-            ImGui::TableSetupColumn("Кнопка / триггер", ImGuiTableColumnFlags_WidthStretch, 0.56f); ImGui::TableHeadersRow();
-            for (int a = 0; a < ActionCount; ++a) {
-                ImGui::PushID(a); ImGui::TableNextRow(); ImGui::TableSetColumnIndex(0);
-                ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(actionLabel(static_cast<Action>(a))); ImGui::TableSetColumnIndex(1);
-                std::string label = padLabel(draft.bindings[a].pad); ImGui::BeginDisabled(!selected);
-                if (button(fitLabel(label, ImGui::GetContentRegionAvail().x - 24).c_str(), ImVec2(-1, 0))) startCapture(a, 0, true);
-                ImGui::EndDisabled(); tooltip(label); ImGui::PopID();
+        if (ImGui::BeginTable("padbindings", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {
+            for (int group = 0; group < 2; ++group) {
+                ImGui::TableSetupColumn(group ? "Действие##b" : "Действие##a", ImGuiTableColumnFlags_WidthStretch, .215f);
+                ImGui::TableSetupColumn(group ? "Кнопка##b" : "Кнопка##a", ImGuiTableColumnFlags_WidthStretch, .285f);
+            }
+            ImGui::TableHeadersRow();
+            constexpr int rows = (ActionCount + 1) / 2;
+            for (int i = 0; i < rows; ++i) {
+                ImGui::TableNextRow();
+                for (int group = 0; group < 2; ++group) {
+                    const int a = i + group * rows;
+                    if (a >= ActionCount) continue;
+                    ImGui::PushID(a);
+                    ImGui::TableSetColumnIndex(2 * group);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(a == static_cast<int>(Action::Start) ? "Доп. старт" : actionLabel(static_cast<Action>(a)));
+                    ImGui::TableSetColumnIndex(2 * group + 1);
+                    const auto label = padLabel(draft.bindings[a].pad);
+                    ImGui::BeginDisabled(!selected);
+                    const float inner = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2;
+                    const bool compact = inner < ImGui::GetFontSize() * 7.5f;
+                    const auto caption = compact ? padLabel(draft.bindings[a].pad, true) : label;
+                    if (button(fitLabel(caption, inner).c_str(), ImVec2(-1, 0))) startCapture(a, 0, true);
+                    ImGui::EndDisabled();
+                    tooltip(label); ImGui::PopID();
+                }
             }
             ImGui::EndTable();
         }
-        wrappedHint("Выберите действие и нажмите кнопку или полностью нажмите триггер. Start открывает меню игры.");
+        wrappedHint("Start / Options открывает паузу. Для назначения выберите ячейку.");
     }
     void gameTab(bool compact) {
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, compact ? 5.0f : 7.0f));
-        if (gameRunning) {
+        const float u=ImGui::GetFontSize()/20.f;
+        const auto start=ImGui::GetCursorScreenPos();
+        const auto area=ImGui::GetContentRegionAvail();
+        const bool split=!compact && area.x>=605*u;
+        const float column=split?area.x*.48f:area.x;
+        const float gap=std::max(5.f,8*u);
+        const float bottom=split || !gameRunning ? 0.f:ImGui::GetFrameHeight()+gap;
+        const float h=std::max(30.f,std::floor((area.y-bottom-4*gap)/5));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{gap,gap});
+        if(focusGameAction) {
+            ImGui::SetKeyboardFocusHere();
+            ImGui::SetNavCursorVisible(true);
+            focusGameAction=false;
+        }
+        if(choiceButton(gameRunning?"Продолжить":"Начать игру",Glyph::Play,{column,h},false)) {
+            if(gameRunning) close(); else action=MenuAction::StartGame;
+        }
+        ImGui::BeginDisabled(!gameRunning);
+        if(choiceButton("Сохранить игру",Glyph::Save,{column,h},false)) action=MenuAction::SaveGame;
+        ImGui::EndDisabled();
+        tooltip("Сохранить текущий момент в единственный слот.");
+        ImGui::BeginDisabled(!saveAvailable);
+        if(choiceButton("Загрузить игру",Glyph::Load,{column,h},false)) action=MenuAction::LoadGame;
+        ImGui::EndDisabled();
+        tooltip("Продолжить с последнего сохранения.");
+        ImGui::BeginDisabled(!gameRunning);
+        if(choiceButton("Выйти в меню",Glyph::Home,{column,h},false)) {
+            returnConfirmation=true; openReturnConfirmation=true;
+        }
+        ImGui::EndDisabled();
+        if(choiceButton("Выйти на рабочий стол",Glyph::Quit,{column,h},false))
+            action=MenuAction::QuitDesktop;
+        if(split) {
+            const float x=start.x+column+gap*2.7f, w=area.x-column-gap*2.7f;
+            const float photoH=std::min(w*.53f,area.y*.50f);
+            const auto corner=ImVec2(x,start.y);
+            const auto end=ImVec2(x+w,start.y+photoH);
+            auto* dl=ImGui::GetWindowDrawList();
+            if(chapterPoster) {
+                const float aspect=float(chapterPoster->w)/chapterPoster->h;
+                const float uw=std::min(1.f,w/(photoH*aspect)), vh=std::min(1.f,photoH*aspect/w);
+                const float left=(1-uw)*.9f, top=(1-vh)*.48f;
+                dl->AddImageRounded(ImTextureRef(reinterpret_cast<ImTextureID>(chapterPoster)),corner,end,
+                    {left,top},{left+uw,top+vh},IM_COL32_WHITE,9*u);
+                dl->AddRect(corner,end,IM_COL32(239,201,138,120),9*u,u);
+            }
+            ImGui::SetCursorScreenPos({x,end.y+gap*1.35f});
+            ImGui::PushFont(nullptr,25*u);
+            ImGui::TextColored(Accent,"%s",gameRunning?chapterName(presentationHud):"Хранитель леса");
+            ImGui::PopFont();
+            ImGui::SetCursorScreenPos({x,ImGui::GetCursorScreenPos().y-gap*.55f});
+            ImGui::PushFont(nullptr,20.5f*u);
+            wrappedHint(gameRunning?trailStory(presentationHud):"Восемь маяков погасли. Помоги Искре вернуть лесу свет.");
+            ImGui::PopFont();
+            ImGui::SetCursorScreenPos({x,start.y+area.y-ImGui::GetFrameHeight()-1});
+        }
+        if(gameRunning) {
             const char* label = "Ввести код";
             const float submitWidth = ImGui::CalcTextSize(label).x + 2 * ImGui::GetStyle().FramePadding.x;
             ImGui::SetNextItemWidth(-submitWidth - ImGui::GetStyle().ItemSpacing.x);
@@ -487,43 +684,6 @@ struct SettingsMenu::Impl {
                     } else message("Неизвестный чит-код.", true);
                 }
             }
-        } else wrappedHint("Начните новую игру или загрузите сохранение.");
-        ImGui::Spacing();
-        const float buttonHeight = compact ? 33.0f : 44.0f;
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.56f, 0.38f, 0.16f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.67f, 0.47f, 0.21f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.75f, 0.53f, 0.08f, 1));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.96f, 0.83f, 1));
-        if (focusGameAction) {
-            ImGui::SetKeyboardFocusHere();
-            // Gameplay hides the nav cursor; the first menu A/Enter must still activate.
-            ImGui::SetNavCursorVisible(true);
-            focusGameAction = false;
-        }
-        if (button(gameRunning ? "Продолжить" : "Начать игру", ImVec2(-1, buttonHeight))) {
-            if (gameRunning) close(); else action = MenuAction::StartGame;
-        }
-        ImGui::PopStyleColor(4);
-        ImGui::BeginDisabled(!gameRunning);
-        if (button("Сохранить игру", ImVec2(-1, buttonHeight))) action = MenuAction::SaveGame;
-        ImGui::EndDisabled();
-        tooltip(gameRunning ? "Сохраняет весь текущий момент игры в один слот." : "Сохранение доступно после начала игры.");
-        ImGui::BeginDisabled(!saveAvailable);
-        if (button("Загрузить игру", ImVec2(-1, buttonHeight))) action = MenuAction::LoadGame;
-        ImGui::EndDisabled();
-        tooltip(saveAvailable ? "Продолжить с последнего сохранённого момента." : "Сохранения пока нет.");
-        ImGui::BeginDisabled(!gameRunning);
-        if (button("Выйти в меню", ImVec2(-1, buttonHeight))) {
-            returnConfirmation = true; openReturnConfirmation = true;
-        }
-        ImGui::EndDisabled();
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.97f, 0.53f, 0.49f, 1));
-        if (button("Выйти на рабочий стол", ImVec2(-1, buttonHeight))) action = MenuAction::QuitDesktop;
-        ImGui::PopStyleColor();
-        if(gameRunning){
-            ImGui::Spacing();
-            ImGui::TextColored(Accent,"Запись тропы %d.%d",presentationHud.world,presentationHud.level);
-            ImGui::TextWrapped("%s",trailStory(presentationHud));
         }
         ImGui::PopStyleVar();
     }
@@ -606,60 +766,62 @@ struct SettingsMenu::Impl {
             ImGui::EndPopup();
         }
     }
-    SDL_Texture* poster() {
-        const bool chapter=presentationHud.chapterVisible();
-        if(!chapter && !presentationHud.titleVisible())return nullptr;
-        auto& requested=chapter?chapterPosterRequested:posterRequested;
-        auto& texture=chapter?chapterPoster:titlePoster;
-        if (!requested) {
-            requested = true;
-            const auto* bytes=chapter?IskraChapterPoster:IskraTitlePoster;
-            const auto length=chapter?sizeof IskraChapterPoster:sizeof IskraTitlePoster;
-            SDL_IOStream* stream = SDL_IOFromConstMem(bytes,length);
-            SDL_Surface* surface = stream ? SDL_LoadPNG_IO(stream, true) : nullptr;
-            if (surface) {
-                texture = SDL_CreateTextureFromSurface(renderer, surface);
-                SDL_DestroySurface(surface);
-                if (texture) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
-            }
-        }
-        return texture;
+    SDL_Texture* loadPoster(const unsigned char* bytes, size_t length) const {
+        SDL_IOStream* stream = SDL_IOFromConstMem(bytes, length);
+        SDL_Surface* surface = stream ? SDL_LoadPNG_IO(stream, true) : nullptr;
+        if (!surface) return nullptr;
+        SDL_Texture* image = SDL_CreateTextureFromSurface(renderer, surface);
+        SDL_DestroySurface(surface);
+        if (image) SDL_SetTextureScaleMode(image, SDL_SCALEMODE_LINEAR);
+        return image;
+    }
+    SDL_Texture* poster() const {
+        if (presentationHud.chapterVisible()) return chapterPoster;
+        return presentationHud.titleCoverVisible() ? titlePoster : nullptr;
     }
     void drawTitleOptions() {
-        if (!presentationHud.titleVisible() || presentationDest.w <= 0 || presentationDest.h <= 0) return;
-        const auto& io = ImGui::GetIO();
-        const float fx = io.DisplayFramebufferScale.x > 0 ? io.DisplayFramebufferScale.x : 1;
-        const float fy = io.DisplayFramebufferScale.y > 0 ? io.DisplayFramebufferScale.y : 1;
-        const float width = float(std::clamp(presentationHud.nativeWidth,256,512));
-        const float sx = presentationDest.w/(width*fx), sy = presentationDest.h/(240*fy);
-        const float unit = std::min(sx,sy);
-        const float buttonWidth = std::clamp(width*.36f,102.0f,145.0f)*sx;
-        ImGui::SetNextWindowPos({presentationDest.x/fx+width*.07f*sx,presentationDest.y/fy+148*sy},ImGuiCond_Always);
-        ImGui::SetNextWindowSize({buttonWidth,54*sy},ImGuiCond_Always);
+        if (!presentationHud.titleVisible() || presentationDest.w<=0 || presentationDest.h<=0) return;
+        const auto& io=ImGui::GetIO();
+        const float fx=std::max(.01f,io.DisplayFramebufferScale.x), fy=std::max(.01f,io.DisplayFramebufferScale.y);
+        const float width=float(std::clamp(presentationHud.nativeWidth,256,512));
+        const float sx=presentationDest.w/(width*fx),sy=presentationDest.h/(240*fy),unit=std::min(sx,sy);
+        const float center=presentationDest.x/fx+titleColumnCenter(width)*sx;
+        const float w=titleColumnWidth(width)*sx, step=(saveAvailable?21.0f:22.5f)*sy;
+        const float start=presentationDest.y/fy+(saveAvailable?97.f:105.f)*sy;
+        ImGui::SetNextWindowPos({center-w*.5f,start},ImGuiCond_Always);
+        ImGui::SetNextWindowSize({w,step*choiceCount()},ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{0,2*sy});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{0,0});
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{0,0});
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,3*unit);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0);
-        ImGui::Begin("##title_choices", nullptr, ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|
-                     ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoNav|ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar);
-        ImGui::PushFont(nullptr,8.0f*unit);
-        constexpr const char* options[] = {"Начать приключение", "Вдвоём по очереди", "Настройки"};
-        for (int choice=0;choice<3;++choice) {
-            const bool selected=choice==titleChoice;
-            ImGui::PushStyleColor(ImGuiCol_Button, selected?Accent:ImVec4(.11f,.10f,.18f,.91f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered,selected?ImVec4(1,.88f,.67f,1):ImVec4(.31f,.23f,.42f,1));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.76f,.59f,.39f,1));
-            ImGui::PushStyleColor(ImGuiCol_Text,selected?ImVec4(.13f,.10f,.16f,1):ImVec4(.94f,.91f,.98f,1));
-            if (ImGui::Button(options[choice],{buttonWidth,16*sy})) activateTitleChoice(choice);
-            ImGui::PopStyleColor(4);
+        ImGui::Begin("##title_choices",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|
+                     ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoNav|ImGuiWindowFlags_NoBackground);
+        ImGui::PushFont(nullptr,9.3f*unit);
+        const auto pos=ImGui::GetWindowPos();
+        if(ImGui::IsWindowHovered() && (io.MouseDelta.x!=0||io.MouseDelta.y!=0)) {
+            const int index=int((io.MousePos.y-pos.y)/step);
+            if(index>=0 && index<choiceCount()) {titleChoice=index;titleActivity=true;}
+        }
+        for(int i=0;i<choiceCount();++i) {
+            ImGui::SetCursorPos({1,step*i+1.35f*sy});
+            const auto& item=choiceAt(i);
+            if(choiceButton(item.text,item.glyph,{w-2,step-2.7f*sy},true,i==titleChoice))
+                activateTitleChoice(i);
         }
         ImGui::PopFont();
-        ImGui::End();
-        ImGui::PopStyleVar(5);
+        ImGui::End();ImGui::PopStyleVar(4);
+        if(!presentationHud.worldSelectAvailable) {
+            auto* dl=ImGui::GetBackgroundDrawList();
+            const auto* help=padHints && gamepads.get()?"A   Выбрать     ·     Start   Меню":"Enter   Выбрать     ·     Esc   Меню";
+            auto* font=ImGui::GetFont();
+            const float size=7.1f*unit;
+            const auto ext=font->CalcTextSizeA(size,1e5f,0,help);
+            dl->AddText(font,size,{center-ext.x*.5f,presentationDest.y/fy+215*sy},
+                        IM_COL32(209,219,229,247),help);
+        }
     }
     void drawHud() {
-        if (presentationHud.chapterVisible()) return;
+        if(presentationHud.chapterVisible() || presentationHud.titleCoverVisible()) return;
         if (!presentationHud.valid || presentationDest.w <= 0 || presentationDest.h <= 0) return;
         const auto& io = ImGui::GetIO();
         const float fx = io.DisplayFramebufferScale.x > 0 ? io.DisplayFramebufferScale.x : 1;
@@ -679,14 +841,19 @@ struct SettingsMenu::Impl {
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav);
         ImGui::PushFont(nullptr, 8*std::min(sx,sy));
         ImGui::PushStyleColor(ImGuiCol_Text, Accent);
-        const bool title = presentationHud.titleVisible();
-        if (ImGui::Button(title ? "Меню" : "##pause", size)) open(3);
-        if (!title) {
+        {
+            if (ImGui::InvisibleButton("##pause", size)) open(3);
             const ImVec2 start = ImGui::GetItemRectMin();
-            auto* draw = ImGui::GetWindowDrawList();
-            for (float x : {5.0f,9.0f})
-                draw->AddRectFilled({start.x+x*sx,start.y+4.5f*sy},
-                                    {start.x+(x+2)*sx,start.y+12.5f*sy},ImGui::GetColorU32(Accent));
+            const ImVec2 end = ImGui::GetItemRectMax();
+            // The input window clips its inner edge. Draw the full rim with the other HUD plates.
+            auto* draw = ImGui::GetBackgroundDrawList();
+            const float scale = std::min(sx, sy);
+            const ImU32 fill = ImGui::IsItemActive() ? IM_COL32(69, 83, 91, 250) :
+                               ImGui::IsItemHovered() ? IM_COL32(43, 62, 72, 248) : IM_COL32(13, 26, 39, 222);
+            const ImVec2 mid{(start.x+end.x)*.5f,(start.y+end.y)*.5f};
+            draw->AddCircleFilled(mid,7.8f*scale,fill,32);
+            draw->AddCircle(mid,7.6f*scale,IM_COL32(213,183,130,185),32,std::max(1.f,.38f*scale));
+            icon(draw,Glyph::Pause,mid,10.5f*scale,ImGui::GetColorU32(Accent));
         }
         ImGui::SetItemTooltip("Меню игры · Esc / F1 / Start");
         ImGui::PopStyleColor();
@@ -694,72 +861,160 @@ struct SettingsMenu::Impl {
         ImGui::End();
         ImGui::PopStyleVar(4);
     }
+    static constexpr int pageOrder[]={3,4,0,1,2};
+    bool focusContent=false;
+    void changePage(int page) {
+        if(tab==page) return;
+        tab=page;
+        focusGameAction=tab==3;
+        focusContent=!focusGameAction;
+        status.clear();
+    }
+    void padNavigation(bool popup) {
+        // Combo boxes consume B themselves. Never treat a binding press or
+        // the Start button (owned by the outer loop) as a second action.
+        if(!isOpen || SDL_GetTicks()<navResumeAt) return;
+        const bool back=ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight,false);
+        if(captureAction>=0) {
+            if(back && (!capturePad || candidate>=0)) cancelCapture();
+            return;
+        }
+        if(returnConfirmation) {if(back) returnConfirmation=false; return;}
+        if(pending) {if(back) revert(); return;}
+        if(popup) return;
+        if(back) {close();return;}
+        const bool prev=ImGui::IsKeyPressed(ImGuiKey_GamepadL1,false);
+        const bool next=ImGui::IsKeyPressed(ImGuiKey_GamepadR1,false);
+        if(prev!=next) {
+            const int count=IM_ARRAYSIZE(pageOrder);
+            int i=0;
+            while(i<count && tab!=pageOrder[i]) ++i;
+            changePage(pageOrder[(i+(next?1:count-1))%count]);
+        }
+    }
     void drawMenu() {
-        auto* vp = ImGui::GetMainViewport();
-        const float w = std::max(220.0f, std::min(820.0f, vp->Size.x - 24));
-        const float h = std::max(180.0f, std::min(760.0f, vp->Size.y - 24));
-        const bool compact = w < 560;
-        ImGui::GetStyle().FontScaleMain = compact ? 0.87f : 1.0f;
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, compact ? ImVec2(12, 12) : ImVec2(22, 18));
-        ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f)); ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
-        ImGui::GetBackgroundDrawList()->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(5, 12, 24, 120));
-        const ImVec2 panelMin(vp->GetCenter().x - w * 0.5f, vp->GetCenter().y - h * 0.5f);
-        const ImVec2 panelMax(panelMin.x + w, panelMin.y + h);
-        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(panelMin.x + 5, panelMin.y + 7),
-            ImVec2(panelMax.x + 5, panelMax.y + 7), IM_COL32(0, 0, 0, 100), 9);
-        drawGlassPanel(ImGui::GetBackgroundDrawList(),&backdrop,panelMin,panelMax,22,IM_COL32(25,23,39,218));
-        ImGui::Begin("##settings", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-        const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        ImGui::PushFont(nullptr, compact ? 22.0f : 28.0f); ImGui::TextColored(Accent, "%s", tab == 3 ? "Меню игры" : "Настройки"); ImGui::PopFont();
-        ImGui::SameLine(); ImGui::SetCursorPosX(right - 40); if (button("×##close", ImVec2(40, 34))) close();
-        hint(gameRunning ? "ИСКРА   /   Игра на паузе" : "ИСКРА   /   Хранитель леса"); ImGui::Spacing();
-        const char* tabs[] = {"Игра", "Правила", "Экран", compact ? "Клавиши" : "Клавиатура", compact ? "Пад" : "Геймпад"};
-        const int indices[] = {3, 4, 0, 1, 2};
-        const float tabWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 4) / 5;
-        ImGui::BeginDisabled(pending || captureAction >= 0 || returnConfirmation);
-        for (int i = 0; i < 5; ++i) {
-            if (i) ImGui::SameLine(); const bool active = tab == indices[i];
-            if (active) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.40f, 0.26f, 0.54f, 1));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.53f, 0.36f, 0.65f, 1));
-            }
-            if (button(tabs[i], ImVec2(tabWidth, 0))) { tab = indices[i]; focusGameAction = tab == 3; }
-            if (active) ImGui::PopStyleColor(2);
+        auto* vp=ImGui::GetMainViewport();
+        const float u=std::clamp(std::min(vp->Size.x/970.f,vp->Size.y/785.f),.86f,1.9f);
+        const float w=std::max(260.f,std::min(890*u,vp->Size.x-24)), h=std::max(260.f,std::min(604*u,vp->Size.y-24));
+        const bool compact=w<650*u;
+        const float pad=(compact?15.f:26.f)*u;
+        const auto center=vp->GetCenter();
+        const ImVec2 a{std::floor(center.x-w*.5f),std::floor(center.y-h*.5f)}, b{a.x+w,a.y+h};
+        auto* dl=ImGui::GetBackgroundDrawList();
+        dl->AddRectFilled(vp->Pos,{vp->Pos.x+vp->Size.x,vp->Pos.y+vp->Size.y},IM_COL32(4,10,21,145));
+        for(int i=1;i<5;i++)
+            dl->AddRectFilled({a.x-i*3*u,a.y-i*u},{b.x+i*3*u,b.y+i*4*u},IM_COL32(0,4,15,32),18*u);
+        backdrop.image(dl,a,b,16*u,.96f);
+        dl->AddRectFilled(a,b,IM_COL32(10,24,39,232),16*u);
+        dl->AddRect(a,b,IM_COL32(233,194,127,162),16*u,1.3f*u);
+        dl->AddRect({a.x+5*u,a.y+5*u},{b.x-5*u,b.y-5*u},IM_COL32(133,207,191,46),12*u,u);
+        ImGui::SetNextWindowPos(a);
+        ImGui::SetNextWindowSize({w,h});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{pad,17*u});
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{10*u,5*u});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{10*u,7*u});
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,{5*u,2*u});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,5*u);
+        ImGui::PushFont(nullptr,20*u);
+        ImGui::Begin("##settings", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+        const bool gamePage=tab==3;
+        const float left=a.x+pad, right=b.x-pad, top=a.y+19*u;
+        auto* list=ImGui::GetWindowDrawList();
+        const auto gold=ImGui::GetColorU32(Accent), mint=ImGui::GetColorU32(Good);
+        const auto line=IM_COL32(147,204,205,64);
+        icon(list,gameRunning?Glyph::Pause:Glyph::Options,{left+16*u,top+19*u},31*u,gold);
+        ImGui::SetCursorScreenPos({left+40*u,top+1*u});
+        ImGui::PushFont(nullptr,32*u);
+        ImGui::TextUnformatted(gameRunning?"Пауза":"Настройки");
+        ImGui::PopFont();
+        const std::string info=gameRunning?"Тропа "+std::to_string(presentationHud.world)+"."+std::to_string(presentationHud.level):
+            (compact?"Искра":"Искра   /   Хранитель леса");
+        ImGui::SetCursorScreenPos({right-56*u-ImGui::CalcTextSize(info.c_str()).x,top+8*u});
+        ImGui::TextColored(Good,"%s",info.c_str());
+        ImGui::SetCursorScreenPos({right-36*u,top});
+        if(button("×##close",{36*u,36*u})) close();
+
+        const char* tabs[]={"Игра","Правила","Экран",compact?"Клавиши":"Клавиатура","Геймпад"};
+        constexpr Glyph glyphs[]={Glyph::Play,Glyph::Rules,Glyph::Screen,Glyph::Keys,Glyph::Pad};
+        const float tabWidth=(right-left)/5, tabY=top+49*u, tabH=43*u;
+        list->AddLine({left,tabY+tabH},{right,tabY+tabH},line,u);
+        const bool modal=pending || captureAction>=0 || returnConfirmation;
+        ImGui::BeginDisabled(modal);
+        ImGui::PushFont(nullptr,(compact?17.f:19.f)*u);
+        for(int i=0;i<5;i++) {
+            const float x=left+i*tabWidth;
+            ImGui::SetCursorScreenPos({x,tabY});
+            if(ImGui::InvisibleButton(tabs[i],{tabWidth,tabH},ImGuiButtonFlags_EnableNav)) changePage(pageOrder[i]);
+            const bool active=tab==pageOrder[i];
+            const bool over=ImGui::IsItemHovered()||ImGui::IsItemFocused();
+            if(active||over) list->AddRectFilled({x,tabY},{x+tabWidth,tabY+tabH},
+                active?IM_COL32(65,154,146,52):IM_COL32(158,220,224,28),5*u);
+            const auto color=active?mint:over?gold:ImGui::GetColorU32(Muted);
+            const auto sz=ImGui::CalcTextSize(tabs[i]);
+            const float tx=x+(tabWidth-sz.x+(compact?0:26*u))*.5f;
+            if(!compact) icon(list,glyphs[i],{tx-17*u,tabY+tabH*.5f},20*u,color);
+            list->AddText({tx,tabY+(tabH-sz.y)*.5f},color,tabs[i]);
+            if(active)list->AddLine({x,tabY+tabH},{x+tabWidth,tabY+tabH},mint,2.4f*u);
         }
-        ImGui::EndDisabled(); ImGui::Spacing();
-        const bool gamePage = tab == 3;
-        const float footer = gamePage ? (compact ? 64.0f : 80.0f) : (compact ? 158.0f : 140.0f);
-        const float contentHeight = std::max(40.0f, ImGui::GetContentRegionAvail().y - footer);
-        ImGui::BeginDisabled(pending || captureAction >= 0 || returnConfirmation || action != MenuAction::None);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 5));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, 7));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, compact ? ImVec2(12, 8) : ImVec2(16, 14));
-        ImGui::BeginChild("content", ImVec2(0, contentHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
-        if (tab == 0) screenTab(); else if (tab == 1) keyboardTab(); else if (tab == 2) gamepadTab(); else if (tab == 4) rulesTab(); else gameTab(compact);
-        ImGui::EndChild(); ImGui::PopStyleVar(3); ImGui::EndDisabled();
-        ImGui::BeginChild("status", ImVec2(0, gamePage ? (compact ? 38 : 44) : (compact ? 30 : 32)));
-        if (!status.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, statusError ? Warning : Good); ImGui::TextWrapped("%s", status.c_str()); ImGui::PopStyleColor(); }
-        else wrappedHint(gamePage ? (saveAvailable ? "Сохранение готово к загрузке." : "Создайте сохранение, чтобы продолжить позже.") : "Изменения сохраняются кнопкой «Применить».");
+        ImGui::PopFont();
+        ImGui::EndDisabled();
+        const float contentTop=tabY+tabH+18*u;
+        const float footer=b.y-(gamePage?62.f:101.f)*u;
+        const float contentHeight=std::max(40.f,footer-contentTop-14*u);
+        ImGui::SetCursorScreenPos({left,contentTop});
+        ImGui::BeginDisabled(modal||action!=MenuAction::None);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
+        ImGui::BeginChild("content",{right-left,contentHeight},ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PopStyleVar(); // Keep normal inset for combo popups within this child.
+        if(focusContent) {
+            ImGui::SetScrollY(0);
+            if(tab!=1) ImGui::SetKeyboardFocusHere();
+            ImGui::SetNavCursorVisible(true);
+        }
+        const bool shortWindow = (tab==1 || tab==2) && contentHeight < 342*u;
+        if(shortWindow) {
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{8*u,3*u});
+            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,{5*u,1*u});
+        }
+        if(tab==0)screenTab(); else if(tab==1)keyboardTab(); else if(tab==2)gamepadTab();
+        else if(tab==4)rulesTab(); else gameTab(compact);
+        if(shortWindow) ImGui::PopStyleVar(2);
+        focusContent=false;
         ImGui::EndChild();
-        if (gamePage) wrappedHint(compact ? "Esc / F1 / Start — закрыть меню. Enter / A — выбрать." :
-            "Esc / F1 / Start — закрыть меню. Стрелки / крестовина и Enter / A — выбрать.");
-        else {
-            ImGui::BeginDisabled(pending || captureAction >= 0 || returnConfirmation);
-            if (button(compact ? "Сбросить" : "Сбросить вкладку")) resetTab(); ImGui::SameLine();
-            const char* exitLabel = compact ? "На рабочий стол" : "Выйти на рабочий стол";
-            const float exitWidth = ImGui::CalcTextSize(exitLabel).x + ImGui::GetStyle().FramePadding.x * 2;
-            ImGui::SetCursorPosX(right - exitWidth); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.97f, 0.53f, 0.49f, 1));
-            if (button(exitLabel)) action = MenuAction::QuitDesktop; ImGui::PopStyleColor();
-            const float applyWidth = compact ? ImGui::GetContentRegionAvail().x : (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.36f;
-            if (button("Применить", ImVec2(applyWidth, 0))) apply(false); if (!compact) ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.56f, 0.38f, 0.16f, 1));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.67f, 0.47f, 0.21f, 1));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.75f, 0.53f, 0.08f, 1));
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.96f, 0.83f, 1));
-            if (button("Сохранить и закрыть", ImVec2(-1, 0))) apply(true);
-            ImGui::PopStyleColor(4); ImGui::EndDisabled();
+        ImGui::EndDisabled();
+        list->AddLine({left,footer},{right,footer},line,u);
+        ImGui::SetCursorScreenPos({left,footer+10*u});
+        ImGui::PushFont(nullptr,(compact?15.6f:17.f)*u);
+        const bool padMode=padHints && gamepads.get()!=nullptr;
+        if(!status.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text,statusError?Warning:Good);
+            ImGui::TextWrapped("%s",status.c_str());ImGui::PopStyleColor();
+        } else if(padMode) {
+            hint(compact?"LB / RB   Вкладки     A   Выбрать     B   Назад":
+                         "LB / RB   Вкладки          A   Выбрать          B   Назад          Start   Меню");
+        } else if(gamePage) {
+            hint(compact?"Enter   Выбрать       Esc   Вернуться":"Стрелки   Навигация        Enter   Выбрать        Esc   Вернуться");
+        } else hint("Примените изменения или закройте окно без сохранения.");
+        ImGui::PopFont();
+        if(!gamePage) {
+            ImGui::BeginDisabled(modal);
+            ImGui::SetCursorScreenPos({left,b.y-61*u});
+            ImGui::PushFont(nullptr,(compact?16.f:19.f)*u);
+            const float tw=(right-left-20*u)*.315f;
+            if(button(compact?"Сбросить":"Сбросить вкладку",{tw,40*u}))resetTab();
+            ImGui::SameLine();
+            if(button("Применить",{tw,40*u}))apply(false);
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Button,Accent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(1,.9f,.68f,1));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.88f,.66f,.32f,1));
+            ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(.09f,.12f,.18f,1));
+            if(button("Сохранить и закрыть",{-1,40*u}))apply(true);
+            ImGui::PopStyleColor(4);ImGui::PopFont();
+            ImGui::EndDisabled();
         }
-        ImGui::End(); ImGui::PopStyleVar();
+        ImGui::End();ImGui::PopFont();ImGui::PopStyleVar(5);
     }
     bool render() {
         ImGui::SetCurrentContext(context);
@@ -783,7 +1038,10 @@ struct SettingsMenu::Impl {
             io.ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
         else io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
         ImGui::GetStyle().FontScaleMain = 1.0f;
-        ImGui_ImplSDLRenderer3_NewFrame(); ImGui_ImplSDL3_NewFrame(); ImGui::NewFrame();
+        ImGui_ImplSDLRenderer3_NewFrame(); ImGui_ImplSDL3_NewFrame();
+        const bool hadPopup=ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+        ImGui::NewFrame();
+        padNavigation(hadPopup);
         SDL_Texture* cover=poster();
         // Chapter art can cover the entire window, including space outside
         // the maximum width or integer scaling of the playable viewport.
@@ -792,7 +1050,7 @@ struct SettingsMenu::Impl {
         if(presentationHud.chapterVisible() && SDL_GetRenderOutputSize(renderer,&coverW,&coverH)
            && coverW>0 && coverH>0)
             coverDest={0,0,static_cast<float>(coverW),static_cast<float>(coverH)};
-        drawPresentationHud(presentationHud, coverDest, cover != nullptr);
+        if(!isOpen) drawPresentationHud(presentationHud,coverDest,cover!=nullptr,wordmark);
         if (isOpen) drawMenu(); else { drawTitleOptions(); drawHud(); } capturePopup(); confirmationPopup(); returnToTitlePopup(); ImGui::Render();
         vertices = ImGui::GetDrawData()->TotalVtxCount;
         int logicalW = 0, logicalH = 0; SDL_RendererLogicalPresentation presentation = SDL_LOGICAL_PRESENTATION_DISABLED;
@@ -836,13 +1094,17 @@ MenuAction SettingsMenu::takeAction() { return std::exchange(impl_->action, Menu
 void SettingsMenu::setSaveAvailable(bool available) { impl_->saveAvailable = available; }
 void SettingsMenu::setGameRunning(bool running) { impl_->gameRunning = running; }
 void SettingsMenu::setImmortal(bool active) { impl_->immortal = active; }
+bool SettingsMenu::hasCover() const { return impl_->poster() != nullptr; }
 void SettingsMenu::setPresentationHud(const PresentationHud& data, const SDL_FRect& renderDest) {
     impl_->presentationHud = data; impl_->presentationDest = renderDest;
 }
 void SettingsMenu::setBackdropPixels(const unsigned char* rgb, int width, int height, const SDL_FRect& renderDest, std::uint64_t frame) {
-    if (impl_->isOpen) impl_->backdrop.update(rgb,width,height,renderDest,frame,impl_->presentationHud.titleVisible());
+    if (impl_->isOpen) impl_->backdrop.update(rgb,width,height,renderDest,frame,impl_->presentationHud.titleCoverVisible());
 }
-void SettingsMenu::notifyGameAction(bool success, const std::string& message) { impl_->message(message, !success); }
+void SettingsMenu::notifyGameAction(bool success, const std::string& message) {
+    if(!success && !impl_->isOpen) impl_->open(3);
+    impl_->message(message, !success);
+}
 int SettingsMenu::selectedTab() const { return impl_->tab; }
 int SettingsMenu::renderedVertices() const { return impl_->vertices; }
 } // namespace mario

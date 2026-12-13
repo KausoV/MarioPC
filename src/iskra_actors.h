@@ -5,6 +5,8 @@
 #include <vector>
 
 namespace iskra {
+// Decode the embedded character sheet before the first rendered level.
+void prepareActorAtlas();
 struct Scenery;
 struct HollowMouth;
 struct ShadowCaster {
@@ -18,6 +20,8 @@ public:
     int shadowCasters(int cameraX, std::array<ShadowCaster,7>& out) const;
     // Returns the visible flame centre in native viewport pixels, including wide views.
     bool lanternPosition(int cameraX, float& screenX, float& screenY) const;
+    void lights(std::vector<unsigned char>& rgb, int pixelWidth, const SMB_tile* sprites,
+                unsigned count, const Scenery& scene) const;
     int platformSurfaceY(const SMB_tile& tile) const;
     bool usesHollow(const SMB_tile& tile, bool sideways) const;
     void draw(std::vector<unsigned char>& rgb, int pixelWidth, const SMB_tile& tile, const Scenery& scene,
@@ -26,10 +30,11 @@ private:
     struct Cell {
         int art = -1, frame = 0;
         int column = 0, row = 0, columns = 1, rows = 1;
-        bool mirror = false, invert = false, compactHero = false;
+        bool mirror = false, invert = false;
         unsigned tint = 0;
         int owner = -1;
         int blockMaterial = 0, blockRestY = 0;
+        int flightX = 0, flightY = 0;
     };
     std::array<Cell, 64> cells_{};
     unsigned phase_ = 0;
@@ -42,7 +47,8 @@ private:
     std::array<bool,6> pipePlants_{};
     bool sideEntry_=false, verticalEntry_=false;
     int entryAdvance_=0;
-    bool hasFlame_ = false;
+    bool hasFlame_ = false, fireMode_ = false, casting_ = false;
+    int ignition_ = 0;
     int heroWorldX_ = 0, flameCellX_ = 0;
     float flameOffsetX_ = 0, flameY_ = 0;
 };

@@ -29,6 +29,7 @@ public:
     void setSaveAvailable(bool available);
     void setGameRunning(bool running);
     void setImmortal(bool active);
+    bool hasCover() const;
     void setPresentationHud(const PresentationHud& data, const SDL_FRect& renderDest);
     void setBackdropPixels(const unsigned char* rgb, int width, int height, const SDL_FRect& renderDest, std::uint64_t frame);
     void notifyGameAction(bool success, const std::string& message);

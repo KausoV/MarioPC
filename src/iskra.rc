@@ -1,1 +1,6 @@
 1 ICON "../assets/iskra/iskra.ico"
+TWILIGHT RCDATA "../assets/iskra/panoramas/sky.png"
+GROTTO   RCDATA "../assets/iskra/panoramas/grotto.png"
+REEF     RCDATA "../assets/iskra/panoramas/reef.png"
+SANCTUM  RCDATA "../assets/iskra/panoramas/sanctum.png"
+MASONRY  RCDATA "../assets/iskra/panoramas/masonry.png"

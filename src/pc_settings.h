@@ -62,9 +62,10 @@ bool saveSettings(const std::filesystem::path& path, Settings settings, std::str
 std::vector<DisplayInfo> displays();
 bool applyVideo(SDL_Window* window, SDL_Renderer* renderer, SDL_Texture* texture,
                 Settings& settings, std::string& error);
+SMB_buttons readTitleControls(const Settings& settings, SDL_Gamepad* gamepad);
 SMB_buttons readControls(const Settings& settings, SDL_Gamepad* gamepad);
 std::string keyLabel(SDL_Scancode key);
-std::string padLabel(int button);
+std::string padLabel(int button, bool compact = false);
 const char* actionLabel(Action action);
 
 class Gamepads {

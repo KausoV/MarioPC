@@ -1,4 +1,7 @@
 #include "iskra_world.h"
+#include "iskra_panorama.h"
+#include <chrono>
+#include <system_error>
 #include "iskra_detail_atlas.h"
 #include "iskra_elderwood.h"
 #include "iskra_forest_props.h"
@@ -43,6 +46,9 @@ constexpr Palette Chapters[]={
  {0x344967,0x8a7896,0xdca49b,0xf8d6a2,0xae8794,0x333e53,0x505964,0xa6b397,0xe6ddad,0xffdda0,0xffedb6}
 };
 int chapter(const Scenery&s){return std::clamp(s.world-1,0,7);}
+int sceneKey(const Scenery& s) {
+    return chapter(s)*64 + (s.level & 7)*8 + (s.area & 3)*2 + int(s.night);
+}
 Palette colors(const Scenery&s){
  auto p=Chapters[chapter(s)];
  if(s.area==2){p.zenith=mix(0x101c31,p.zenith,.15f);p.upper=mix(0x203148,p.upper,.28f);p.horizon=mix(0x587b8a,p.horizon,.26f);p.deep=mix(0x1a293d,p.deep,.35f);p.moss=mix(p.moss,0x76bcc7,.52f);}
@@ -251,7 +257,7 @@ void forestTree(Canvas& g,float x,float ground,float height,Color haze,unsigned 
     const float spread=.87f+.23f*noise(seed+65);
     const int w=std::max(1,int(std::lround(h*float(tree.width)/tree.height*spread)));
     // Each parallax row keeps a different amount of the original needle colour.
-    constexpr unsigned veil[]={196,153,109,72};
+    constexpr unsigned veil[]={195,153,128,100};
     stampScenery(g,tree,int(std::lround(x))-w/2,int(std::lround(ground))-h,
                  w,h,haze,veil[row],noise(seed+75)>.53f);
 }
@@ -262,26 +268,6 @@ void crystal(Canvas&g,float x,float y,float h,Color c,float tilt){
     g.polygon({{x,y},{x+tilt,y-h},{x+r+tilt,y-h*.78f},{x+r,y-4}},c);
     g.stroke(x-r+tilt,y-h*.7f,x+tilt,y-h,1.1f,mix(c,0xffffff,.55f));
 }
-void arch(Canvas&g,float x,float base,float span,float h,Color c){
-    float y=base-h,r=span*.5f,th=span*.1f,cy=y+r;
-    for(int i=0;i<14;++i){
-        float a=3.141593f+i*3.141593f/14,b=3.141593f+(i+1)*3.141593f/14;
-        auto at=[&](float t,float rad){return Point{x+r+rad*std::cos(t),cy+rad*std::sin(t)};};
-        g.polygon({at(a,r),at(b,r),at(b,r-th),at(a,r-th)},mix(c,0xc5c2af,.025f*(i%4)));
-        if(i>0){
-            auto outer=at(a,r-.5f),inner=at(a,r-th+.25f);
-            g.stroke(outer.x,outer.y,inner.x,inner.y,.8f,mix(c,0x162037,.35f));
-        }
-    }
-    for(float xx:{x,x+span-th}){
-        g.box(xx,cy,th,base-cy,c);
-        g.box(xx-2,cy,th+4,4,mix(c,0xc8c1aa,.11f));
-        g.box(xx-3,base-7,th+6,7,c);
-        for(float yy=cy+18;yy<base;yy+=18)g.box(xx,yy,th,1,mix(c,0x182b35,.18f));
-        g.stroke(xx+3,cy+6,xx+3,base-11,1.3f,mix(c,0xd2cec0,.09f));
-    }
-}
-
 struct Run {int begin,end;};
 struct Layer {
     int width=0,height=0;
@@ -414,35 +400,6 @@ void ridges(Canvas& g,const Palette& p,float period,unsigned seed,bool foregroun
         }
     }
 }
-// Distant underground formations sweep along the scene as one continuous wall.
-// Both silhouettes and their mineral bands meet at the edges of the repeating layer.
-void basin(Canvas& g,const Palette& p,bool submerged,float width,unsigned seed) {
-    const Color abyss=submerged?0x133a4c:0x242138;
-    for (int band=0;band<3;++band) {
-        const int samples=164;
-        auto crest=[&](int i){
-            const float t=wrap(i,samples)*Tau/samples;
-            const float sway=std::sin(t*2.f+band*.8f+seed*.002f);
-            const float swell=std::cos(t*3.f+band*1.3f);
-            const float grit=std::sin(t*7.f+band)*6+std::sin(t*17.f+band)*2;
-            return (submerged?369.f:394.f)+band*57+(submerged?42.f:60.f)*sway+22*swell+grit;
-        };
-        Color stone=mix(submerged?0x597e85:0x586279,abyss,.31f+band*.23f);
-        for(int i=0;i<samples;++i) {
-            float x=width*i/samples,x1=width*(i+1)/samples,top=crest(i),top1=crest(i+1);
-            g.polygon({{x,top},{x1,top1},{x1,720},{x,720}},stone);
-            for(int seam=0;seam<5;++seam){
-                const float d=seam*seam*2.7f+seam*8;
-                auto shelf=[&](int k){return 3.f+5*std::sin(wrap(k,samples)*Tau/samples*4+seam*.45f);};
-                const float l=top+d+shelf(i),r=top1+d+shelf(i+1);
-                const float thickness=seam==0?3.4f:1.5f;
-                g.polygon({{x,l},{x1,r},{x1,r+thickness},{x,l+thickness}},
-                          mix(stone,p.mist,seam==0?.17f:.078f));
-            }
-        }
-    }
-}
-
 void beacon(Canvas&g,float x,float base,const Palette&p){
     const auto& lamp=highlands::wayside_lantern;
     constexpr int h=142;
@@ -473,259 +430,90 @@ void lancet(Canvas&g,float x,float base,float w,float h,Color masonry,Color glas
     }
     for(float yy=shoulder+30;yy<base-5;yy+=21)g.stroke(x-w*.5f+7,yy,x+w*.5f-7,yy,1.3f,masonry);
 }
-void sanctum(Canvas&g,const Palette&p,float width,unsigned seed){
-    // One curtain wall ties the chapel, watchtower and gallery bays together.
-    // Its eaves, stone courses and piers all continue behind the foreground ruins.
-    const Color stone=mix(p.deep,0x625464,.50f),face=mix(stone,p.horizon,.27f);
-    const Color joint=mix(face,p.deep,.25f),edge=mix(face,p.mist,.20f);
-    const Color glass=mix(p.horizon,p.moon,.23f),roof=mix(stone,p.deep,.24f);
-    constexpr float bays[]={0,.21f,.325f,.57f,.765f,1};
-    constexpr int profile[]={1,2,0,3,0};
-    float sill=469.f;
-    g.box(0,343,width,720-343,face);
-    for(int i=0;i<5;++i){
-        const float left=bays[i]*width,right=bays[i+1]*width,span=right-left,cx=(left+right)/2;
-        const int kind=profile[i];
-        const float eave=kind==2?241.f:kind==1?314.f:kind==3?293.f:332.f;
-        const float peak=eave-(kind==2?46.f:kind==1?78.f:54.f);
-        const Color bay=mix(face,stone,.04f+.10f*noise(seed+i));
-        g.box(left,eave,span,720-eave,bay);
-        if(kind==1 || kind==3){
-            const float shoulder=kind==3?span*.23f:0;
-            g.polygon({{left,eave},{cx-shoulder,peak},{cx+shoulder,peak},{right,eave}},roof);
-            g.stroke(left,eave,cx-shoulder,peak,2.5f,edge);
-            g.stroke(cx+shoulder,peak,right,eave,2.1f,joint);
-            g.stroke(cx-shoulder,peak,cx+shoulder,peak,2.2f,edge);
-        }else{
-            const int merlons=kind==2?8:13;
-            const float step=span/merlons;
-            for(int n=0;n<merlons;++n){
-                g.box(left+n*step,eave-8,step*.5f,9,bay);
-                g.box(left+n*step,eave-8,step*.5f,1.2f,edge);
-            }
-        }
-        g.box(left,eave,span,5,mix(bay,p.deep,.38f));
-        g.box(left,eave+5,span,2,edge);
-        // Buttress foundations disappear into the bank instead of stopping in mid-air.
-        g.polygon({{left,eave+7},{left+8,eave+7},{left+9,sill-45},{left+19,610},{left,610}},joint);
-        g.box(left+1,eave+8,2,170,edge);
-        for(int course=0;course<7;++course){
-            const float y=eave+14+course*23;
-            g.box(left+9,y,span-13,1,mix(bay,joint,.6f));
-            const float step=span/5;
-            for(int n=0;n<5;++n){
-                float x=left+(n+(course%2?.33f:.75f))*step;
-                g.box(x,y,1,23,mix(bay,joint,.6f));
-            }
-        }
-        const int panes=kind==2?2:kind==1?3:4;
-        for(int n=0;n<panes;++n){
-            const float x=left+(n+.5f)*span/panes;
-            const bool center=kind==1 && n==1;
-            const float w=center?56.f:kind==2?33.f:34.f+4*noise(seed+n+i);
-            const float h=center?147.f:std::min(sill-eave-18.f,87.f+26*noise(seed+i*17+n));
-            lancet(g,x,sill,w,h,joint,mix(glass,bay,.29f+.23f*noise(seed+i*71+n)));
-            g.box(x-w/2-4,sill,w+8,3,edge);
-            g.box(x-w/2-2,sill+3,w+4,4,joint);
-        }
-        if(kind==2){
-            for(int n=-1;n<=1;++n)lancet(g,cx+n*29,eave+62,22,40,joint,mix(glass,bay,.58f));
-        }
-    }
-}
-
-void grottoCeiling(Canvas&g,float width,const Palette&p,unsigned seed){
-    constexpr int teeth=68;
-    auto boundary=[&](int i) {
-        int k=wrap(i,teeth);
-        return 88.f+45*std::cos(k*Tau/teeth*3)+17*std::sin(k*Tau/teeth*9)+noise(seed+k*49)*9;
+void grove(Canvas& g,const Scenery& s,const Palette& p,int row,float width,unsigned seed) {
+    const float base = 495.f + row * 59;
+    const Color hue = mix(p.distant,p.deep,(row+1)*.25f);
+    const int count = 54 - row * 11;
+    const float spacing = width / count;
+    auto contour = [&](float x) {
+        const float phase = x * Tau / width;
+        return base + 17 * std::sin(phase * 3 + row) + 4 * std::sin(phase * 11) + 2 * std::sin(phase * 29);
     };
-    const float step=width/teeth;
-    for(int i=0;i<teeth;++i) {
-        float x=i*step,l=boundary(i),r=boundary(i+1);
-        float taper=noise(seed+unsigned(i)*13);
-        float tooth=std::max(l,r)+10+55*taper*taper;
-        Color rock=mix(0x22263e,p.upper,.24f+noise(seed+i)*.22f);
-        g.polygon({{x,0},{x+step,0},{x+step,r},{x+step*.70f,r+4},
-                   {x+step*.43f,tooth},{x+step*.27f,l+4},{x,l}},rock);
-        g.polygon({{x+step*.66f,r-7},{x+step*.70f,r+4},{x+step*.43f,tooth},{x+step*.46f,r+5}},mix(rock,p.moss,.17f));
-    }
-}
-void grove(Canvas&g,const Scenery&s,const Palette&p,int row,float width,unsigned seed){
-    const bool cave=s.area==2,shrine=s.area==3,water=s.area==0;
-    float base=495.f+row*59;Color hue=mix(p.distant,p.deep,(row+1)*.25f);
-    const bool forest=s.area==1;
-    // Painted crowns are wider than individual distant spires. Give the
-    // closest trees space and repeat enough neighbours to wrap their crowns.
-    const int count=forest?(54-row*11):cave?34:(water?45:72-row*13);
-    const int spill=forest?4:2;
-    for(int k=-spill;k<count+spill;++k){
-        int i=wrap(k,count);unsigned n=seed+i*67+row*131;
-        float spacing=width/count,x=(k-.14f+1.28f*noise(n))*spacing,phase=i*Tau/count;
-        float ground=base+17*std::sin(phase*3+row);
-        float cluster=.52f+.48f*std::cos(phase*(4-row%2)+row);
-        float h=25.f+row*10+(80.f+row*61)*cluster*(.32f+noise(n+2)*.68f);
-        if(cave){
-            const auto rock=mix(hue,p.horizon,noise(n+17)*.09f);
-            float tip=x+(noise(n+2)-.5f)*12,foot=5+h*.15f,shaft=h*(row==0?.40f:.66f);
-            g.polygon({{x-foot,ground+14},{x-foot*.65f,ground-shaft*.24f},{tip-3,ground-shaft*.88f},
-                       {tip,ground-shaft},{tip+3,ground-shaft*.69f},{x+foot,ground+10}},rock);
-            g.stroke(tip,ground-shaft,tip-1,ground-shaft*.55f,1.6f,mix(rock,p.moss,.17f));
-            if(row>=1&&i%4==0){
-                const Color stone=mix(p.deep,hue,.63f);
-                for(int l=0;l<4;++l){
-                    float bx=x+l*7-8,ht=(15+19*noise(n+l*5))*(row==3?1.32f:1);
-                    crystal(g,bx,ground+4,ht,mix(stone,0x87d7ce,.32f),l*3.f-5);
-                }
-            }
-        }else if(water){
-            // Elongated kelp blades have a curved spine, folded light edge and pointed tips.
-            for(int j=0;j<(row>0?4:2);++j){
-                float bx=x+j*4-5,ht=h*(.52f+.47f*noise(n+j+4)),lean=(noise(n+j+79)-.5f)*35;
-                auto spine=[&](float t){return bx+lean*t+std::sin(t*5.5f+n%17)*ht*.085f*t;};
-                Color blade=mix(hue,0x376863,noise(n+j+43)*.31f);
-                for(int k=0;k<9;++k){
-                    float t=k/9.f,u=(k+1)/9.f,xx=spine(t),next=spine(u),yy=ground+6-t*ht,ny=ground+6-u*ht;
-                    float a=.7f+5.6f*std::sin(t*3.14f),b=.6f+5.6f*std::sin(u*3.14f);
-                    g.polygon({{xx-a,yy},{next-b,ny},{next+b,ny},{xx+a,yy}},blade);
-                    if(row>=2)g.stroke(xx+a*.5f,yy,next+b*.5f,ny,1.2f,mix(blade,p.moss,.25f));
-                }
-            }
-        }else if(shrine){
-            if(row<3&&i%9==1){
-                float ht=std::min(h*1.25f,base-100.f),w=36.f+14*row;
-                arch(g,x-w*.5f,ground+5,w,ht,hue);
-            }else{
-                float tall=h*(.25f+.2f*noise(n+15)),wide=6+10*noise(n+77);
-                g.polygon({{x-wide,ground+9},{x-wide*.7f,ground-tall*.85f},{x-2,ground-tall},
-                           {x+wide,ground-tall+6},{x+wide,ground+6}},hue);
-                g.stroke(x-2,ground-tall,x-2,ground-3,1.4f,mix(hue,p.moss,.20f));
-            }
-        }else if(chapter(s)==1&&i%5==0&&row>0){
-            arch(g,x-22,ground+5,50+row*17,h*.88f,hue);
-        }else if(chapter(s)==2&&row>1&&i%3==0){
-            g.polygon({{x-4,ground+4},{x-2,ground-h*.71f},{x+5,ground-h*.72f},{x+7,ground+4}},hue);
-            for(int l=-3;l<=3;++l){float u=float(l)/3;
-                g.oval(x+u*h*.16f,ground-h*(.74f-.1f*std::abs(u)),h*.10f,h*.12f,hue);
-                g.stroke(x+u*h*.22f,ground-h*.72f,x+u*h*.2f,ground-h*(.46f+.14f*noise(n+l)),1.8f,hue);
-            }
-        }else {
-            const Color haze=mix(hue,p.distant,.02f+.15f*noise(n+21));
-            forestTree(g,x,ground+4,h,haze,n,row);
-            if(row>=2 && noise(n+44)>.66f)
-                forestTree(g,x+spacing*.43f,ground+5,h*.46f,hue,n+978,row);
+    // Extend neighbouring crowns across the wrap seam. Plant trunks on the
+    // same contour as the bank so distant trees don't end abruptly in thin air.
+    for (int k = -4; k < count + 4; ++k) {
+        const int i = wrap(k,count);
+        const unsigned n = seed + i * 67 + row * 131;
+        const float x = (k - .14f + 1.28f * noise(n)) * spacing;
+        const float ground = contour(x);
+        const float cluster = .52f + .48f * std::cos(i * Tau / count * (4 - row % 2) + row);
+        const float h = 25.f + row * 10 + (80.f + row * 61) * cluster * (.32f + noise(n+2) * .68f);
+        const Color haze = mix(hue,p.distant,.08f + .16f * noise(n+21));
+        forestTree(g,x,ground+5,h,haze,n,row);
+        if (row >= 2 && noise(n+44) > .66f) {
+            const float dx = x + spacing * .43f;
+            forestTree(g,dx,contour(dx)+4,h*.46f,hue,n+978,row);
         }
     }
-    if(shrine&&row==2){
-        for(float x:{width*.19f,width*.68f})
-            arch(g,x,base+28,150,235+noise(seed+int(x))*36,mix(hue,p.deep,.19f));
+    if (row == 3) {
+        float x = width * (.39f + noise(seed+11)*.19f);
+        if (chapter(s) == 4 || chapter(s) == 7) x += width * .12f;
+        beacon(g,x,contour(x)+2,p);
     }
-    // Keep the amber window in the closest grove. Middle-distance crowns
-    // otherwise cover it just as the player first approaches the landmark.
-    if(row==3&&forest){
-        float bx=width*(.39f+noise(seed+11)*.19f);
-        if(chapter(s)==4 || chapter(s)==7)bx+=width*.12f;
-        const float bank=base+17*std::sin(bx/width*Tau*3+row)-5;
-        beacon(g,bx,bank+3,p);
+    for (int i = 0; i < g.width; ++i) {
+        const float x = (i + .5f) / g.zoom;
+        const int edge = g.Y(contour(x) - noise(seed + unsigned(i/3))*4.f);
+        for (int y = edge; y < g.height; ++y) {
+            auto* dst = g.rgb.data() + (size_t(y)*g.width+i)*3;
+            dst[0]=hue>>16; dst[1]=hue>>8; dst[2]=hue;
+        }
     }
-    for(int i=0;i<96;++i){
-        float a=width*i/96.f,b=width*(i+1)/96.f;
-        float y1=base+17*std::sin(i*Tau/96.f*3+row)-5,y2=base+17*std::sin((i+1)*Tau/96.f*3+row)-5;
-        g.polygon({{a,y1},{b,y2},{b,720},{a,720}},hue);
-    }
-    if(row==2){
-        constexpr int gardens=14;
-        for(int k=-1;k<=gardens;++k){
-            const int n=wrap(k,gardens);const unsigned id=seed+n*793;
-            const float x=(k+.18f+.49f*noise(id+3))*width/gardens;
-            const float ground=base+17*std::sin((x/width)*Tau*3+row)-5;
-            const auto dark=mix(hue,p.distant,.065f),leafLight=mix(hue,p.moss,.38f);
-            // Root the distant specimens in the contour of the bank, leaving a few
-            // blades crossing their base to tie separate silhouettes into one bed.
-            const float anchor=ground+2.5f;
-            g.oval(x+4,anchor,17.f,3.8f,mix(hue,dark,.55f));
-            if(water){
-                specimen(g,n%3==0?Sprite::Sponge:Sprite::Coral,x,anchor,17+8*noise(id+2),dark,leafLight,.94f,n%2);
-                specimen(g,Sprite::Seaweed,x+9,anchor+.8f,21+7*noise(id+17),dark,leafLight,.96f,n%3==0);
-            }else if(cave){
-                specimen(g,n%4==0?Sprite::Geode:Sprite::Crystal,x,anchor,16+7*noise(id+7),dark,leafLight,.92f,n%2);
-            }else if(shrine){
-                if(n%2==1)specimen(g,n%4==1?Sprite::Relic:Sprite::Urn,x,anchor,18+7*noise(id+5),dark,leafLight,.92f);
-            }else{
-                specimen(g,Sprite::Fern,x,anchor,16+9*noise(id+7),dark,leafLight,.94f,n%2);
-                if(n%3==0)specimen(g,Sprite::Bluebell,x+10,anchor+1,12+5*noise(id+1),dark,leafLight,.94f);
-            }
-            if(water||s.area==1){
-                for(int j=0;j<9;++j){
-                    float bx=x-16+j*4,tip=4+noise(id+j*13)*6;
-                    g.stroke(bx,anchor+2,bx+(noise(id+81+j)-.5f)*5,anchor-tip,1.35f,mix(hue,leafLight,.40f));
-                }
-            }
+    if (row == 2 || row == 3) {
+        const int beds = row == 2 ? 18 : 32;
+        for (int k=-1; k<=beds; ++k) {
+            const unsigned id = seed + wrap(k,beds) * 793;
+            const float x = (k+.18f+.49f*noise(id+3)) * width / beds;
+            const float y = contour(x)+1;
+            const Color tint = mix(hue,p.moss,.18f);
+            const int h = 17 + int(noise(id+5)*32);
+            stampScenery(g,highlands::spruce,int(x)-h/3,int(y)-h,h*2/3,h,tint,183,id%2);
         }
     }
 }
-void sky(Canvas&g,const Scenery&s,const Palette&p,float w,unsigned seed){
-    for(int y=0;y<g.height;++y){
-        float v=(y+.5f)/g.height;
-        Color c=v<.34f?mix(p.zenith,p.upper,v/.34f):v<.75f?mix(p.upper,p.horizon,(v-.34f)/.41f):mix(p.horizon,p.mist,(v-.75f)/.25f);
-        g.span(y,0,g.width,c);
+void sky(Canvas& g,const Scenery& s,const Palette& p,float w,unsigned seed){
+    const auto& painting = sceneryPainting(1);
+    // Crop from the centre on narrow monitors. Changing the field of view must
+    // not squash the stars or move the horizon into the mountain silhouettes.
+    const int offset = (painting.width - g.width) / 2;
+    const int strength = chapter(s) == 0 ? 205 : s.night ? 166 : 125;
+    for (int y = 0; y < g.height; ++y) {
+        const float v = (y + .5f) / g.height;
+        const Color tone = v < .34f ? mix(p.zenith, p.upper, v / .34f)
+                                    : mix(p.upper, p.horizon, (v - .34f) / .41f);
+        const int row = y * 960 / g.height;
+        if (row >= painting.height) {
+            g.span(y,0,g.width,tone);
+            continue;
+        }
+        const int alpha = int(strength * std::clamp((painting.height - row) / 112.f,0.f,1.f));
+        const auto* src = painting.row(row);
+        auto* dst = g.rgb.data() + size_t(y) * g.width * 3;
+        for (int x = 0; x < g.width; ++x) {
+            const auto* pixel = src + std::clamp(x + offset, 0, painting.width - 1) * 3;
+            for (int c = 0; c < 3; ++c) {
+                const int tint = (tone >> (16 - 8*c)) & 255;
+                *dst++ = static_cast<unsigned char>((pixel[c] * alpha + tint * (256 - alpha)) >> 8);
+            }
+        }
     }
-    const bool exterior=s.area==1;
     const float mx=w*(.64f+.08f*noise(seed)),my=118+20*noise(seed+7);
-    if(exterior){
-        g.glow(mx,my,178,p.moon,.27f);g.glow(w*.25f,439,250,p.mist,.24f);
-        for(int i=0;i<98;++i){
-            float x=noise(seed+i*5)*w,y=22+noise(seed+i*5+1)*235;
-            float z=.5f+noise(seed+i*5+2)*.9f;
-            Color star=mix(p.upper,0xfff6d4,.4f+.42f*noise(i+67));
-            g.oval(x,y,z,z,star);if(i%18==0){g.stroke(x-z*3,y,x+z*3,y,.7f,star);g.stroke(x,y-z*4,x,y+z*4,.7f,star);}
-        }
-        const int diameter=78;
-        g.glow(mx,my,67,p.moon,.20f);
-        stampScenery(g,highlands::moon,int(std::round(mx-diameter*.5f)),
-                     int(std::round(my-diameter*.5f)),diameter,diameter,p.moon,56);
-    }else if(s.area==0){
-        g.glow(w*.6f,-22,355,0xc6f1d4,.6f);
-        for(int i=0;i<9;++i){
-            float sx=w*noise(seed+13*i), length=220+90*noise(seed+i+53);
-            for(int row=0;row<g.Y(length);++row){
-                float y=(row+.5f)/g.zoom,depth=1-y/length,center=sx-y*.33f;
-                float half=2.5f+y*.058f;
-                int begin=std::max(0,g.X(center-half)),end=std::min(g.width,g.X(center+half));
-                for(int x=begin;x<end;++x){
-                    float side=std::max(0.f,1-std::abs((x+.5f)/g.zoom-center)/half);
-                    float amount=.13f*side*side*depth*depth;
-                    auto dst=&g.rgb[(size_t(row)*g.width+x)*3];
-                    // Screen a soft shaft onto the actual water colour, even inside the surface glow.
-                    for(int ch=0;ch<3;++ch){
-                        float light=float((0xb1f2deu>>(16-8*ch))&255)/255.f;
-                        dst[ch]=static_cast<unsigned char>(dst[ch]+(255-dst[ch])*amount*light);
-                    }
-                }
-            }
-        }
-    }else{
-        if(s.area==2){
-            // Shafts of skylight through fissures, with the cave roof painted over their source.
-            for(int shaft=0;shaft<4;++shaft){
-                const float source=w*(.1f+shaft*.28f)+noise(seed+shaft*7)*30;
-                const float length=340+95*noise(seed+shaft),tilt=.15f+noise(seed+shaft*31)*.30f;
-                for(int row=0;row<std::min(g.height,g.Y(length));++row){
-                    float y=row/g.zoom,t=y/length,cx=source-tilt*y,spread=3+29*t;
-                    for(int x=std::max(0,g.X(cx-spread));x<std::min(g.width,g.X(cx+spread));++x){
-                        float fall=1.f-std::abs(x/g.zoom-cx)/spread;
-                        float opacity=std::max(0.f,fall)*(.26f*(1-t)*(1-t));
-                        auto*p=&g.rgb[(size_t(row)*g.width+x)*3];
-                        for(int ch=0;ch<3;++ch)p[ch]=static_cast<unsigned char>(p[ch]+(239-p[ch])*opacity);
-                    }
-                }
-            }
-            g.glow(w*.53f,346,184,0x83c3c9,.35f);
-        }else g.glow(w*.53f,338,220,0xe7a26c,.38f);
-    }
+    g.glow(mx,my,178,p.moon,.26f);
+    g.glow(mx,my,66,p.moon,.22f);
+    const int diameter=78;
+    stampScenery(g,highlands::moon,int(std::round(mx-diameter*.5f)),
+                 int(std::round(my-diameter*.5f)),diameter,diameter,p.moon,56);
 
-    // The curtains remain fixed behind the drifting high clouds.
-    if(exterior){
+    {
         const bool aurora=chapter(s)==1||chapter(s)==6;
         if(aurora){
             for(int x=0;x<g.width;++x){
@@ -784,7 +572,7 @@ std::vector<SkyCloud> skyClouds(const Scenery& s,const Palette& pal,int w,int h,
         const unsigned n=seed+373*i;
         const bool high=i%3==1;
         const bool bank=!high && (i%3==2 || i%6==3);
-        const auto& source=high?highlands::cirrus:bank?highlands::stratus:highlands::cloud;
+        const auto& source=high||bank?highlands::stratus:highlands::cloud;
         SkyCloud patch;
         patch.high=high;
         patch.x=int((i+.25f+.28f*noise(n+9))*period/count);
@@ -795,7 +583,7 @@ std::vector<SkyCloud> skyClouds(const Scenery& s,const Palette& pal,int w,int h,
         patch.width=std::max(1,int(source.width*z+.5f));
         patch.height=std::max(1,int(source.height*z+.5f));
         patch.pixels.resize(size_t(patch.width)*patch.height);
-        const unsigned opacity=(s.night?103:132)+(high?0:bank?-15:18);
+        const unsigned opacity=(s.night?89:109)+(high?-26:bank?-13:12);
         const bool flip=i%2!=0;
         const auto vapor=mix(pal.upper,pal.mist,high?.49f:.39f);
         for(int y=0;y<patch.height;++y)for(int x=0;x<patch.width;++x){
@@ -811,15 +599,55 @@ std::vector<SkyCloud> skyClouds(const Scenery& s,const Palette& pal,int w,int h,
     return patches;
 }
 
+// The camera passes one continuous painting. Only the water and its
+// reflected light refract, leaving the foreground collision edges still.
+void interiorView(std::vector<unsigned char>& rgb, int width, int height,
+                  const Scenery& scene, const Panorama& art) {
+    rgb.resize(size_t(width) * height * 3);
+    const int drift = int(std::lround(scene.camera * (scene.area == 3 ? .58 : .39)));
+    const int start = (art.width - width) / 2 + drift + (chapter(scene) % 4) * 157;
+    const float phase = float(scene.frame % 720) * (Tau / 720.f);
+    for (int y = 0; y < height; ++y) {
+        const int row = y * art.height / height;
+        int offset = start;
+        if (scene.area == 0) {
+            offset += int(std::round(2.2f * std::sin(row * .015f + 2 * phase)
+                                     + 1.2f * std::sin(row * .043f - 3 * phase)));
+        } else if (scene.area == 2 && row > 792) {
+            const float depth = (row - 792) / 168.f;
+            offset += int(std::round(depth * (6 * std::sin(row * .34f - 5 * phase)
+                                           + 4 * std::sin(row * .16f + 3 * phase))));
+        }
+        auto* dest = rgb.data() + size_t(y) * width * 3;
+        const auto* source = art.row(row);
+        int x = wrap(offset,art.width);
+        int remaining = width;
+        while (remaining > 0) {
+            const int count = std::min(art.width - x, remaining);
+            std::memcpy(dest, source + x * 3, count * 3);
+            remaining -= count;
+            dest += count * 3;
+            x = 0;
+        }
+    }
+}
+
 struct Landscape {
     // Prerasterized repeating bands let one camera step copy scanlines instead of repainting trees.
     int key=-1,width=0,height=0,lastCamera=std::numeric_limits<int>::min();
     std::array<Layer,5> layers;
     std::vector<unsigned char> skyPixels, composite;
     std::vector<SkyCloud> clouds;
-    int lastHigh=0,lastLow=0;
+    int lastHigh=0,lastLow=0,skyRows=0;
     void reset(const Scenery&s,int w,int h,int k){
         key=-1; // A partially rebuilt set must be retried if painting throws.
+        // Textures are decoded at most once, during the transition.
+        if (s.area != 1) {
+            (void)sceneryPainting(s.area);
+            (void)stonePainting();
+            width=w; height=h; key=k;
+            return;
+        }
         const auto pal=colors(s);unsigned sd=906+chapter(s)*853+s.level*128+s.area*43;
         skyPixels.resize(size_t(w)*h*3);float scale=h/720.f;
         // Integer period (in output pixels) makes wrap and the last crest share a seam.
@@ -827,16 +655,9 @@ struct Landscape {
         auto paintBand=[&](int j){
             auto&l=layers[j];l.reset(period,h);
             Canvas gc{l.pixels,period,h,scale};
-            if(j==0){
-                if(s.area==1)ridges(gc,pal,span,sd,false);
-                else if(s.area==3)sanctum(gc,pal,span,sd);
-                else {
-                    basin(gc,pal,s.area==0,span,sd);
-                    if(s.area==2)grottoCeiling(gc,span,pal,sd);
-                }
-            }
+            if (j == 0) ridges(gc,pal,span,sd,false);
             else {
-                if(j==1 && s.area==1)ridges(gc,pal,span,sd,true);
+                if (j == 1) ridges(gc,pal,span,sd,true);
                 grove(gc,s,pal,j-1,span,sd);
             }
             patina(l,pal,j,chapter(s));
@@ -859,30 +680,52 @@ struct Landscape {
         sky(skyCanvas,s,pal,w/scale,sd);
         clouds=skyClouds(s,pal,w,h,sd);
         paintBand(2);
+        (void)stonePainting();
         for(int j=0;j<2;++j){
             if(jobs[j].valid())jobs[j].get();
             else paintPair(j);
         }
+        // Cull entire rows which a closer layer covers at every camera offset.
+        // The contour above each opaque region keeps all its transparent runs.
+        int limit = h;
+        for (auto it = layers.rbegin(); it != layers.rend(); ++it) {
+            it->height = limit;
+            while (limit > 0) {
+                const auto& row = it->bands[limit-1];
+                if (row.size()!=1 || row.front().begin!=0 || row.front().end!=it->width) break;
+                --limit;
+            }
+        }
+        skyRows = limit;
         width=w;height=h;key=k;lastCamera=std::numeric_limits<int>::min();
     }
-    void render(std::vector<unsigned char>&rgb,int w,int h,const Scenery&s){
-        if(w<=0||h<=0)return;
-        int k=chapter(s)*64+(s.level&7)*8+(s.area&3)*2+int(s.night);
-        if(k!=key||w!=width||h!=height)reset(s,w,h,k);
-        const int period=w+int(320*(h/720.f));
-        // Advance by whole output pixels. Take the modulus in 64 bits so long
-        // saves resume at their exact phase and the layer never jumps on wrap.
-        const int high=clouds.empty()?0:int((s.frame/41)%period)-int(std::lround(s.camera*.013f*h/240.f));
-        const int low=clouds.empty()?0:int((s.frame/23)%period)-int(std::lround(s.camera*.031f*h/240.f));
-        if(lastCamera!=s.camera || high!=lastHigh || low!=lastLow){
-            composite=skyPixels;
-            for(const auto& cloud:clouds)cloud.paint(composite,w,h,cloud.high?high:low,period);
-            lastHigh=high;lastLow=low;
-            constexpr float drift[]={.058f,.118f,.215f,.37f,.56f};
-            for(int j=0;j<5;++j)layers[j].overlay(composite,w,int(std::round(s.camera*(h/240.f)*drift[j])));
-            lastCamera=s.camera;
+    bool matches(int w, int h, int k) const {
+        return key == k && width == w && height == h;
+    }
+    void render(std::vector<unsigned char>& rgb,int w,int h,const Scenery& s){
+        if (s.area != 1) {
+            interiorView(rgb,w,h,s,sceneryPainting(s.area));
+        } else {
+            const int period = w + int(320 * (h / 720.f));
+            const int high = int((s.frame/41)%period) - int(std::lround(s.camera * .013f * h / 240.f));
+            const int low = int((s.frame/23)%period) - int(std::lround(s.camera * .031f * h / 240.f));
+            if (lastCamera != s.camera || high != lastHigh || low != lastLow) {
+                composite.resize(size_t(w)*h*3);
+                std::memcpy(composite.data(), skyPixels.data(), size_t(w) * skyRows * 3);
+                for (const auto& cloud : clouds)
+                    cloud.paint(composite,w,skyRows,cloud.high ? high : low,period);
+                lastHigh = high;
+                lastLow = low;
+                constexpr float drift[] = {.058f,.118f,.215f,.37f,.56f};
+                for (int j = 0; j < 5; ++j)
+                    layers[j].overlay(composite,w,int(std::round(s.camera * (h/240.f) * drift[j])));
+                lastCamera = s.camera;
+            }
+            rgb = composite;
         }
-        rgb=composite;const auto pal=colors(s);Canvas gc{rgb,w,h,h/720.f};float span=w/gc.zoom;
+        const auto pal=colors(s);
+        Canvas gc{rgb,w,h,h/720.f};
+        const float span=w/gc.zoom;
         float time=float(s.frame%216000)/60.f;
         unsigned sd=chapter(s)*157+s.level*29;bool water=s.area==0,shrine=s.area==3;
         if(water){
@@ -965,13 +808,6 @@ void moss(Canvas&g,const Palette&p,unsigned seed,bool underwater,bool decor) {
         g.oval(x,0,6,3.2f,mix(p.bark,p.moss,.47f));g.stroke(x-3,-1.5f,x,-2.4f,1,p.moss);
     }
 }
-float smoothNoise(float x,float y,unsigned seed,int periodX,int periodY){
-    int ix=int(std::floor(x)),iy=int(std::floor(y));float fx=x-ix,fy=y-iy;
-    fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
-    auto sample=[&](int a,int b){return noise(seed+wrap(a,periodX)*173u+wrap(b,periodY)*1897u);};
-    float a=sample(ix,iy),b=sample(ix+1,iy),c=sample(ix,iy+1),d=sample(ix+1,iy+1);
-    return (a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
-}
 // Only the small overlap at the borders is cross-faded. This preserves the
 // scale and orientation of the stones in the rest of the soil painting.
 Color soilSample(float phaseX,float phaseY,int light) {
@@ -1017,59 +853,44 @@ void forestGround(Canvas& g,const Palette& palette,const Scenery& scene,
         }
     }
 }
-void rootstone(Canvas&g,const Palette&p,unsigned seed,bool top,bool ornaments,bool water,unsigned variant){
-    // A 512 x 256 deposit is sampled in absolute world coordinates. Faults and
-    // strata continue through cell boundaries, including between adjacent rows.
-    const int originX=int(variant%8)*64,originY=int(variant/8)*64;
-    const unsigned salt=8703u+unsigned(p.bark);
-    constexpr int columns=12,rows=6;
-    struct Site {float x,y;unsigned seed;};
-    std::array<Site,25> sites{};
-    int num=0,firstX=int(std::floor(originX*columns/512.f))-1,firstY=int(std::floor(originY*rows/256.f))-1;
-    for(int ly=firstY;ly<firstY+5;++ly)for(int lx=firstX;lx<firstX+5;++lx){
-        unsigned h=unsigned(wrap(lx,columns))*61+unsigned(wrap(ly,rows))*719+salt;
-        sites[num++]={lx+.1f+.78f*noise(h),ly+.06f+.86f*noise(h+11),h};
-    }
-    for(int j=0;j<64;++j)for(int i=0;i<64;++i){
-        int wx=originX+i,wy=originY+j;
-        float coarse=smoothNoise(wx/64.f,wy/64.f,salt,8,4);
-        float ripple=smoothNoise(wx/16.f,wy/16.f,salt+777,32,16);
-        float xx=wx*columns/512.f+(coarse-.5f)*.35f, yy=wy*rows/256.f+.26f*std::sin(wx*Tau/128.f)+(ripple-.5f)*.14f;
-        float best=1e6f,next=1e6f;const Site*closest=&sites.front();
-        for(const auto& site:sites){float dx=xx-site.x,dy=yy-site.y;
-            // Compress vertical facets to produce shelved, eroded slate.
-            float d=dx*dx*.87f+dy*dy*1.3f;
-            if(d<best){next=best;best=d;closest=&site;}else if(d<next)next=d;
+void rootstone(Canvas& g, const Palette& p, unsigned seed, bool top, bool ornaments,
+               bool water, unsigned variant) {
+    const auto& art = stonePainting();
+    const int originX = int(variant % 8) * 64;
+    const int originY = int(variant / 8 % 8) * 64;
+    const Color tone = mix(p.deep, p.bark, .35f);
+    for (int y = 0; y < 64; ++y) {
+        const auto* src = art.row(originY + y) + originX * 3;
+        auto* dst = g.rgb.data() + (size_t(g.Y(float(y))) * g.width + g.X(0)) * 3;
+        const int sheen = top ? std::max(0, 15 - y) * 6 : 0;
+        for (int x = 0; x < 64; ++x) {
+            for (int c = 0; c < 3; ++c) {
+                const int shift = 16 - c * 8;
+                const int tint = (tone >> shift) & 255;
+                const int rim = (p.moss >> shift) & 255;
+                const int stone = (*src++ * 211 + tint * 68 + 128) >> 8;
+                *dst++ = static_cast<unsigned char>(std::min(255, (stone * (256 - sheen) + rim * sheen) >> 8));
+            }
         }
-        float edge=std::clamp((next-best)*20.f,0.f,1.f);
-        float broad=.35f+.38f*noise(closest->seed+31)+.17f*coarse+.1f*ripple;
-        broad+=.08f*std::clamp(closest->y-yy,-1.f,1.f);
-        float grain=noise(unsigned(wx)*13u+unsigned(wy)*553u+salt);
-        Color c=mix(mix(p.deep,0x182431,.26f),p.bark,broad*.9f);
-        float light=.10f*std::max(0.f,.8f-std::abs(yy-closest->y)*1.7f)*ripple;
-        c=mix(c,p.moss,light);
-        c=mix(mix(p.deep,0x101e2a,.4f),c,.46f+.54f*edge);
-        if(top){float fringe=3+9*coarse+4*ripple;
-            if(j<fringe){float f=1.f-j/fringe;c=mix(c,p.moss,.20f+.57f*f);}
-        }
-        float layers=.5f+.5f*std::sin(wy*.59f+coarse*11+ripple*2.2f);
-        int grainValue=int((grain-.5f)*5+std::max(0.f,layers-.74f)*7);
-        auto*dst=&g.rgb[(size_t(g.Y(float(j)))*g.width+i)*3];
-        for(int ch=0;ch<3;++ch)dst[ch]=static_cast<unsigned char>(std::clamp(int((c>>(16-8*ch))&255)+grainValue,0,255));
     }
-    if(!top)return;
-    if(ornaments || water){
+    if (!top) return;
+    if (ornaments || water) {
         moss(g,p,seed,water,ornaments);
-    }else{
-        g.box(0,0,64,3,mix(p.moss,p.light,.28f));
-        g.box(0,3,64,2,mix(p.bark,p.moss,.58f));
-        float seam=12+noise(seed+3)*41;
+    } else {
+        // The highlight sits exactly on the collision line. Let a few
+        // chipped facets catch the light without hiding the stone below.
+        const Color light=mix(p.moss,p.light,.49f);
+        for (int x=0; x<64; ++x) {
+            const float edge=noise(seed+x/4);
+            const float chip=noise(seed*43+x);
+            const int d=2+int(2*edge+chip*2);
+            g.span(g.Y(0),x,x+1,mix(light,p.light,chip*.46f));
+            for (int y=1; y<d; ++y)
+                g.span(g.Y(float(y)),x,x+1,mix(light,p.bark,y/float(d)+.21f*edge-.14f*chip));
+        }
+        const float seam = 9 + noise(seed+3)*46;
         g.stroke(seam,0,seam-2,5,1.5f,p.deep);
-    }
-    if(ornaments&&variant%4==1){
-        float x=9+noise(seed+17)*40,d=12+noise(seed+7)*16;
-        g.stroke(x,3,x+3,10,1.75f,mix(p.bark,p.moss,.6f));g.stroke(x+3,10,x-1,d,1.2f,mix(p.bark,p.moss,.45f));
-        g.stroke(x+1,16,x+6,20,1,p.moss);leaf(g,x+6,20,4,2,mix(p.bark,p.moss,.5f));
+        g.stroke(seam-2,5,seam+1,8,1.1f,p.deep);
     }
 }
 void rune(Canvas&g,float x,float y,float r,Color c){
@@ -1154,24 +975,42 @@ void cavernSlate(Canvas& g,const Palette& p,const Scenery& s,unsigned seed,bool 
         }
     }
 }
+// Periodic, horizontally stretched veins of cooling slag. All the
+// expensive work is baked into the tile, only the sparks move per frame.
+float mineralNoise(int x,int y,int scale) {
+    const auto blend=[](float a,float b,float t){return a+(b-a)*t;};
+    const int dx=scale*2,dy=scale;
+    const auto sample=[&](int i,int j) {
+        return noise((i%(512/dx))*971u+(j%(256/dy))*71u+scale*5371u);
+    };
+    const int u=x/dx,v=y/dy;
+    const float a=float(x%dx)/dx,b=float(y%dy)/dy;
+    const float p=blend(sample(u,v),sample(u+1,v),a);
+    const float q=blend(sample(u,v+1),sample(u+1,v+1),a);
+    return blend(p,q,b);
+}
+void moltenStone(Canvas& g,unsigned variant,bool surface) {
+    for(int x=0;x<64;++x) {
+        const int wx=int(variant%8)*64+x;
+        const float crest=4+1.6f*std::sin(wx*Tau/64)+1.2f*std::cos(wx*Tau/128);
+        for(int y=0;y<64;++y) {
+            const int wy=int(variant/8%4)*64+y;
+            const float field=.55f*mineralNoise(wx,wy,16)+.28f*mineralNoise(wx,wy,8)
+                             +.13f*mineralNoise(wx,wy,4)+.04f*mineralNoise(wx,wy,2);
+            const float heat=std::max(0.f,1.f-10.f*std::abs(field-.5f));
+            const float light=surface?std::max(0.f,1.f-y/56.f):0.f;
+            const Color base=mix(0x421f36,0xa5382c,field+light*.57f);
+            Color c=mix(base,0xf45321,.72f*heat+.55f*light*light);
+            c=mix(c,0xffbb4e,heat*heat*heat*(.42f+.57f*light));
+            if(surface) c=mix(c,0xffec96,1.22f-.22f*std::abs(crest-y)+.26f*heat);
+            g.span(g.Y(float(y)),x,x+1,c);
+        }
+    }
+}
 void paintCell(Canvas&g,const Palette&p,const Scenery&s,unsigned mt,bool exposed,unsigned seed,int y,unsigned variant){
-    // Metatile IDs refer to the complete SMB1 visual dictionary, independent of collision.
     if(mt==0||mt==1||mt==0x5f||mt==0x60||mt==0x44||(mt==0x87&&s.area!=3))return;
     if((mt==0x86||mt==0x87)&&s.area==3){
-        const bool surface=mt==0x86;
-        for(int yy=0;yy<64;++yy){
-            float depth=surface?yy/64.f:1.f;
-            g.box(0,float(yy),64,1,mix(0xe89656,0x854a4c,.15f+.85f*depth));
-        }
-        for(int x=0;x<64;++x){
-            const float wx=float(64*(variant%8)+x);
-            const float ripple=1.8f*std::sin(wx*Tau/64)+1.2f*std::cos(wx*Tau/128);
-            if(surface){g.box(float(x),3+ripple,1,2.5f,0xffdb8b);g.box(float(x),9+ripple,1,1.5f,0xefab6b);}
-            for(int r=1;r<=3;++r){
-                float fil=std::sin(wx*Tau/(r==1?64.f:128.f)+r*1.7f);
-                if(fil>.27f)g.box(float(x),12.f+r*12.f+ripple*1.4f+fil*4,1,1.35f,mix(0xb35e51,0xf7b66b,.22f+.45f*fil));
-            }
-        }
+        moltenStone(g,variant,mt==0x86);
         return;
     }
     if(mt<=0x0a||mt==0x0d||mt==0x0e||mt==0x0f||(mt>=0x80&&mt<=0x85))return; // scenery supplied by parallax groves
@@ -1192,32 +1031,11 @@ void paintCell(Canvas&g,const Palette&p,const Scenery&s,unsigned mt,bool exposed
         return;
     }
     if((mt>=0x45&&mt<=0x4b)){
-        // Offset courses run across the facades on the actual game map.
+        // A wide watchtower can extend past its painted facade. Keep the
+        // exposed wing in the same stone and use the original door footprint.
         const Color face=mix(p.bark,p.deep,.36f),seam=mix(face,p.deep,.67f);
-        g.box(0,0,64,64,seam);
-        for(int course=0;course<4;++course){
-            int wy=int(variant/8)*4+course,origin=(wy%2?21:0),yy=course*16;
-            for(int block=-1;block<4;++block){
-                int wx=int(variant%8)*64;
-                int lx=(wx+origin)/36*36-origin-wx+block*36;
-                unsigned random=(unsigned(wx+lx+origin)/36u)*971u+unsigned(wy)*71u;
-                float cut=1+2*noise(random+11);
-                Color dressed=mix(face,p.moss,.02f+.10f*noise(random));
-                g.polygon({{lx+cut,float(yy+1)},{float(lx+34),float(yy+1)},{float(lx+35),float(yy+3)},
-                           {float(lx+35),float(yy+13)},{float(lx+32),float(yy+15)},{float(lx+1),float(yy+15)},
-                           {float(lx),float(yy+12)},{float(lx),yy+cut}},dressed);
-                g.stroke(lx+3.f,yy+2.f,lx+30.f,yy+2.f,1.1f,mix(dressed,p.moss,.22f));
-                if(noise(random+5)>.7f)g.stroke(lx+20.f,yy+4.f,lx+15.f,yy+9.f,1.f,seam);
-            }
-        }
-        if(mt==0x45||mt==0x49){
-            g.box(0,0,64,8,mix(face,p.moss,.42f));
-            g.stroke(0,2,64,2,1.8f,p.light);g.stroke(0,8,64,8,2.2f,p.deep);
-            for(int i=0;i<5;++i){
-                float xx=i*13.f+noise(seed+i+9)*4,ht=4+noise(seed+i+14)*9;
-                g.stroke(xx,5,xx+2,ht,1.4f,p.moss);leaf(g,xx+1,ht-2,3,2,p.moss);
-            }
-        }
+        const bool parapet = mt==0x45 || mt==0x49;
+        rootstone(g,p,seed,parapet,parapet,false,variant);
         if(mt==0x46||mt==0x48){
             lancet(g,32,56,31,45,p.deep,mix(p.moss,p.jewel,.30f));
             g.box(14,55,36,3,mix(face,p.moss,.4f));
@@ -1244,7 +1062,7 @@ void paintCell(Canvas&g,const Palette&p,const Scenery&s,unsigned mt,bool exposed
         for(int i=0;i<5;++i){float yy=i*10.f+12,dx=i%2?13.f:-14.f;g.stroke(30,yy+6,30+dx,yy-2,3,p.moss);g.stroke(30+dx,yy-2,30+dx,yy-8,2,p.light);}
         return;
     }
-    if(mt==0x86){for(int x=0;x<64;++x){float y1=3+1.8f*std::sin(x*Tau/32);g.box(float(x),y1,1,1.5f,p.light);g.box(float(x),y1+3,1,2,mix(p.moss,p.deep,.37f));}return;}
+    if(mt==0x86)return; // Water surface lighting is part of the reef painting.
     if(mt>=0x64&&mt<=0x66){
         if(mt==0x64){g.box(0,0,64,64,p.bark);g.box(0,3,64,5,p.moss);g.oval(30,30,20,20,p.deep);g.ring(30,30,22,2,p.moss);g.oval(27,28,6,7,p.jewel);}
         else {rootstone(g,p,seed,false,false,false,variant);g.stroke(0,3,64,3,3,p.bark);}
@@ -1267,7 +1085,7 @@ void paintCell(Canvas&g,const Palette&p,const Scenery&s,unsigned mt,bool exposed
         else rootstone(g,p,seed,exposed,s.area!=3,s.area==0,variant);
         return;
     }
-    if(mt==0x61){rootstone(g,p,seed,exposed,false,false,variant);g.stroke(62,5,61,58,2,p.deep);return;}
+    if(mt==0x61){rootstone(g,p,seed,exposed,false,false,variant);return;}
     // Cave brick and its concealed-reward forms have identical native faces.
     if(s.area==2 && (mt==0x52||(mt>=0x5a&&mt<=0x5e))){
         cavernSlate(g,p,s,seed,exposed);return;
@@ -1446,11 +1264,15 @@ bool naturalSurface(unsigned mt,int y){
 }
 struct TerrainCache {
     struct Entry {unsigned key;Brush brush;};
-    std::vector<Entry> entries;
+    std::array<std::vector<Entry>,256> materials;
     int stage=-1;
     const Brush& get(const Scenery&s,unsigned mt,bool top,unsigned variant,int y){
-        int k=chapter(s)*64+(s.level&7)*8+(s.area&3)*2+int(s.night);
-        if(k!=stage){entries.clear();stage=k;}
+        int k=sceneKey(s);
+        if (k!=stage) {
+            for (auto& entries : materials) entries.clear();
+            stage=k;
+        }
+        auto& entries = materials[mt & 255];
         bool deepGround=y>=208;
         unsigned key=(mt<<9)|(variant<<2)|(unsigned(top)<<1)|unsigned(deepGround);
         for(const auto&e:entries)if(e.key==key)return e.brush;
@@ -1467,7 +1289,8 @@ const Brush& tileBrush(const Scenery&s,int restX,int restY,unsigned material,boo
                             ((material==0x51 || material==0x52) && restY>=208));
     const bool fieldstone = s.area==1 && material>=0x51 && material<=0x5e;
     unsigned columns=forestFloor?32u:fieldstone?24u:8u;
-    unsigned variant=column%columns+columns*(row%4);
+    const bool stone = (naturalSurface(material,restY) && !forestFloor) || material==0x65 || material==0x66;
+    unsigned variant=column%columns+columns*(row%(stone?8:4));
     if(material==0x0b || material==0x63 || material==0x89)variant+=(openEnds&3)*32;
     thread_local TerrainCache cache;
     return cache.get(s,material,exposed,variant,restY);
@@ -1680,6 +1503,34 @@ void stampWood(std::vector<unsigned char>&rgb,int width,int height,const Scenery
     }
 }
 }
+void Scenery::readSignalLamp(const unsigned char* ram) {
+    // Slot 5's native marker descends from 0x30 to 0xaa after contact.
+    // Read that distance from the saved simulation, so pausing or reloading
+    // mid-lift needs neither another timer nor a change to the bonus logic.
+    signalLift=0;
+    if (!ram[0x14] || ram[0x1b]!=0x30) return;
+    if (ram[0x0e]==4) signalLift=std::clamp((ram[0xd4]-0x30)/122.f,0.f,1.f);
+    if (ram[0x0e]==5) signalLift=1; // Also finish a very low jump.
+}
+
+static void drawSignalLamp(std::vector<unsigned char>& rgb,int width,int height,
+                           const Scenery& scene,int center) {
+    const auto& lamp=landmarkBrush(Landmark::Lamp,scene);
+    const float t=scene.signalLift;
+    const float lift=t*t*(3-2*t);
+    const int x=(center-scene.camera)*4-lamp.layer.width;
+    const int y=int(std::lround((174-128*lift)*4));
+    // Both halves move as one, with the iron bracket fixed to the post.
+    Canvas glass{rgb,width,height,1,float(x),float(y)};
+    const float light=lift*lift*(.94f+.06f*std::sin(float(scene.frame%120)*Tau/120.f));
+    if (light>0) glass.glow(16,40,74,0xffac35,.52f*light);
+    lamp.stamp(rgb,width,height,x,y,scene.lantern,0,0,lamp.layer.width,lamp.layer.height);
+    if (light>0) {
+        glass.glow(16,40,25,0xffc149,.48f*light);
+        for (float pane : {11.f,21.f}) glass.glow(pane,40,10,0xfffadb,light);
+    }
+}
+
 LandmarkCoverage drawFinishLandmarks(std::vector<unsigned char>& rgb, int width, int height,
                                      const Scenery& scene, const TerrainWindow& map) {
     LandmarkCoverage coverage{};
@@ -1692,6 +1543,7 @@ LandmarkCoverage drawFinishLandmarks(std::vector<unsigned char>& rgb, int width,
     for (int c = map.first; c < map.first + map.count; ++c) {
         if (map.get(c,0)==0x24 && map.get(c,1)==0x25 && map.get(c,10)==0x61) {
             stamp(Landmark::Post, c*16+8, 208);
+            drawSignalLamp(rgb,width,height,scene,c*16+8);
             coverage[c-map.first] = (1u<<11)-1;
         }
         // The two lancet windows flank the central brick in both authored layouts.
@@ -1712,11 +1564,6 @@ LandmarkCoverage drawFinishLandmarks(std::vector<unsigned char>& rgb, int width,
         }
     }
     return coverage;
-}
-void drawSignalLampCell(std::vector<unsigned char>& rgb, int width, int height,
-                        const Scenery& scene, int x, int y, int row) {
-    const auto& lamp = landmarkBrush(Landmark::Lamp, scene);
-    lamp.stamp(rgb, width, height, x*4, y*4-row*32, scene.lantern, 0, row*32, 32, (row+1)*32);
 }
 void drawShelfSupports(std::vector<unsigned char>&rgb,int width,int height,const Scenery&s,const TerrainWindow&map){
     if(width<=0||height<=0||rgb.size()<size_t(width)*height*3)return;
@@ -1749,9 +1596,86 @@ void movingTerrainCell(std::vector<unsigned char>& rgb,int width,int height,cons
     const int left=partX*32,top=16+partY*32;
     b.stamp(rgb,width,height,originX*4,originY*4-16,s.lantern,left,top,left+32,top+32);
 }
-void background(std::vector<unsigned char>&rgb,int width,int height,const Scenery&s){
-    thread_local Landscape land;
-    land.render(rgb,width,height,s);
+
+// The terrain cache belongs to the render thread. Spread the expensive, common
+// brushes over the interlude. Both use embedded textures, so this never waits
+// on the panorama worker's stone decoder.
+void prepareTerrain(const Scenery& s) {
+    if (s.area == 1) {
+        // Two columns per tick cover all 32 forest-floor variants in 16 ticks.
+        const int start = int(s.frame % 16) * 32 - s.camera;
+        for (int x : {start, start + 16}) {
+            tileBrush(s,x,208,0x54,true);
+            tileBrush(s,x,224,0x54,false);
+        }
+    } else if (s.area == 2) {
+        // Cave ceilings and walls repeat every 8 columns and 4 rows.
+        const int x = int(s.frame % 8) * 16 - s.camera;
+        tileBrush(s,x,32,0x52,true);
+        for (int y = 48; y <= 96; y += 16) tileBrush(s,x,y,0x52,false);
+    }
+}
+namespace {
+struct BackgroundCache {
+    Landscape ready;
+    std::future<Landscape> loading;
+    int pendingKey = -1, pendingWidth = 0, pendingHeight = 0;
+
+    bool pending(int w, int h, int key) const {
+        return loading.valid() && key == pendingKey && w == pendingWidth && h == pendingHeight;
+    }
+};
+thread_local BackgroundCache landscapes;
+}
+
+void prepareBackground(int width, int height, const Scenery& scene) {
+    if (width <= 0 || height <= 0) return;
+    const int key = sceneKey(scene);
+    auto& cache = landscapes;
+    if (cache.ready.matches(width,height,key) || cache.pending(width,height,key)) return;
+    // Bound preloading to a single worker. Ignore obsolete requests while the
+    // level selector and the native transition are still changing areas.
+    if (cache.loading.valid()) {
+        if (cache.loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        cache.loading = {};
+    }
+    cache.pendingKey = key;
+    cache.pendingWidth = width;
+    cache.pendingHeight = height;
+    try {
+        cache.loading = std::async(std::launch::async, [scene,width,height,key] {
+            Landscape next;
+            next.reset(scene,width,height,key);
+            return next;
+        });
+    } catch (const std::system_error&) {
+        // With no worker available the first visible frame builds the same layers.
+    }
+}
+
+void finishBackgroundWork() {
+    if (landscapes.loading.valid()) landscapes.loading.wait();
+}
+
+void background(std::vector<unsigned char>& rgb,int width,int height,const Scenery& s) {
+    if (width <= 0 || height <= 0) return;
+    const int key = sceneKey(s);
+    auto& cache = landscapes;
+    if (!cache.ready.matches(width,height,key)) {
+        if (cache.pending(width,height,key)) cache.ready = cache.loading.get();
+        else {
+            // A resize or a loaded save can bypass the covered transition.
+            // Start fresh so an indoor scene doesn't retain the forest layers.
+            cache.ready = Landscape{};
+            cache.ready.reset(s,width,height,key);
+        }
+    }
+    // A preload superseded by a resize can finish after the first visible
+    // frame. Retire that unused panorama without blocking the render thread.
+    if (cache.loading.valid() && !cache.pending(width,height,key) &&
+        cache.loading.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        cache.loading = {};
+    cache.ready.render(rgb,width,height,s);
 }
 unsigned visualMetatile(const unsigned char*ram,const unsigned char quad[4],unsigned palette,unsigned collision){
     if(!quad||!ram||palette>3)return collision;
@@ -1768,8 +1692,12 @@ unsigned visualMetatile(const unsigned char*ram,const unsigned char quad[4],unsi
 }
 void terrain(std::vector<unsigned char>&rgb,int width,int height,const Scenery&s,int x,int y,unsigned mt,unsigned above,unsigned openEnds,bool landmarkAbove){
     if((mt>=0x10&&mt<=0x15)||(mt>=0x1c&&mt<=0x21)||mt==0x6b||mt==0x6c)return; // Draw each hollow as one object.
-    if(mt==0||mt==1||mt>255||x*4>=width||(x+16)*4<=0||y*4>=height+16||rgb.size()<size_t(width)*height*3)return;
+    // Blank fills and native scenery are already represented by the panorama.
+    if (mt <= 0x0a || mt == 0x44 || mt == 0x5f || mt == 0x60 ||
+        (mt >= 0x80 && mt <= 0x85) || (mt == 0x87 && s.area != 3)) return;
+    if(mt>255||x*4>=width||(x+16)*4<=0||y*4>=height+16||rgb.size()<size_t(width)*height*3)return;
     unsigned column=unsigned(std::max(0,x+s.camera))/16,row=unsigned(std::max(0,y))/16;
+    if (mt==0x86 && s.area!=3) return;
     const bool isCrystal=mt==0xc2 || mt==0xc3;
     const float cycle=float(s.frame%7200)/60.f+float(column%11);
     const int lift=isCrystal?int(std::lround(2.f*std::sin(cycle*2.f))):0;
@@ -1787,6 +1715,25 @@ void terrain(std::vector<unsigned char>&rgb,int width,int height,const Scenery&s
             const unsigned variant=kind+(noise(salt+3)>.55f?6u:0u);
             contactShadow(rgb,width,height,x*4+31,y*4,variant<6?23:16);
             habitat.get(s,variant).stamp(rgb,width,height,x*4,y*4-52,s.lantern);
+        }
+    }
+    if (mt==0x86 && s.area==3) {
+        Canvas lava{rgb,width,height,1,float(x*4),float(y*4)};
+        const float pulse = float(s.frame%180) * Tau/180.f + column*.92f;
+        lava.glow(32,5,58,0xff8826,.16f+.05f*std::sin(pulse));
+        for (unsigned i=0; i<3; ++i) {
+            const unsigned id=column*131+i*3;
+            const float age=std::fmod(s.frame%180/90.f+noise(id),1.f);
+            const float xx=10+43*noise(id+1)+5*std::sin(pulse+age*4);
+            const float yy=-age*(18+43*noise(id+2));
+            const float opacity=std::sin(age*Tau*.5f);
+            lava.glow(xx,yy,7,0xff6a24,.49f*opacity);
+            lava.oval(xx,yy,1.5f*opacity,2.1f*opacity,0xffd26e);
+        }
+        for (int i=0; i<4; ++i) {
+            const float dx = i*16 + 7.f;
+            const float crest = 5.f+2.f*std::sin(pulse*2+i);
+            lava.oval(dx,crest,4.f+3.f*std::sin(pulse+i),.96f,0xffdf8d);
         }
     }
     if(mt==0xc2||mt==0xc3||mt==0x24||mt==0xc0||mt==0xc1){

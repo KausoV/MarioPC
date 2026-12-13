@@ -147,8 +147,9 @@ int main(int argc, char** argv) {
                 title.demoTimer = 0x18;
                 require(h.frame(title, layout.dest).pixels == titleImage.pixels, "Returning from attract demo restores the ready-title logo");
                 title.task = 2; const auto loadingTitle = h.frame(title, layout.dest);
-                compareOutside(baseline, loadingTitle, layout.dest, false);
-                require(loadingTitle.pixels == gameplay.pixels, "Title card is gated by the native ready-title task");
+                compareOutside(baseline, loadingTitle, layout.dest, true);
+                require(h.menu->hasCover() && !title.titleVisible() && loadingTitle.pixels != gameplay.pixels,
+                        "Title cover hides the loading scene before input becomes available");
             }
             hud.nativeWidth=256;
             h.resize(768,720); const SDL_FRect dest{0,0,768,720};
@@ -175,9 +176,18 @@ int main(int argc, char** argv) {
             const auto unlimited = h.frame(noTimer, dest, "hud-no-timer.png");
             require(redPixels(unlimited,dest) <= redPixels(normal,dest), "Untimed mode has no urgent red countdown warning");
             noTimer.timer=0;
-            require(h.frame(noTimer,dest).pixels==unlimited.pixels, "Untimed HUD shows a stable disabled indicator instead of countdown digits");
+            require(h.frame(noTimer,dest).pixels==unlimited.pixels, "Untimed HUD ignores the underlying countdown");
+            const auto background = h.frame({}, dest);
+            require(compareOutside(background, normal, dest, false) > compareOutside(background, unlimited, dest, false) + 1000,
+                    "Disabling the timer returns the unused space to the scenery");
             auto luigi = hud; luigi.currentPlayer = 1; const auto playerTwo = h.frame(luigi, dest);
             require(playerTwo.pixels != normal.pixels, "Native second-player identity changes the HUD label");
+            auto passage = hud;
+            passage.passageFade = 1.f;
+            const auto travel = h.frame(passage, dest);
+            const auto sceneProbe = normal.width * normal.height / 2 + normal.width / 2;
+            require(travel.pixels[sceneProbe] != normal.pixels[sceneProbe],
+                    "A hollow passage dims the scene while the next area loads");
             auto waygates = hud;
             waygates.task = 3;
             std::array<std::uint8_t, 0x3000> ppu{};
@@ -206,6 +216,16 @@ int main(int argc, char** argv) {
                         "Each native chapter entry shows its own forest story");
                 last = entry.pixels;
             }
+            chapter.trailEntry = true;
+            for (int step : {0, 4, 6, 8, 12}) {
+                chapter.screenTask = step;
+                require(h.frame(chapter, dest).pixels == last && h.menu->hasCover(),
+                        "Chapter art stays visible while the backdrop is assembled");
+            }
+            chapter.trailEntry = false;
+            chapter.screenTask = 8;
+            h.frame(chapter, dest);
+            require(!h.menu->hasCover(), "Alternate entrances skip the chapter artwork");
             auto ending = chapter;
             ending.mode = 2; ending.task = 3;
             const auto final = h.frame(ending,dest,"final-dawn.png");

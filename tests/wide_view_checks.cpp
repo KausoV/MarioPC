@@ -339,6 +339,90 @@ void saveAndReturn(const std::filesystem::path&output) {
  }
  check("newarea clears widepreview and reproduces freshcastle cells",reset&&castleReady&&sameArea);
 }
+// Leave the first enemy on the far page while collecting a pickup beside
+// the player. On the second score frame the original item slot is inactive.
+void pickupScorePage() {
+ for(const bool life:{false,true}) {
+  Game g(427);
+  SMB_set_smart_enemies(g.state,true);
+  int seen=0;bool correct=true;
+  for(int frame=0;frame<526;++frame) {
+   SMB_buttons b{};
+   b.start=frame==50;
+   b.b=frame>=210&&frame<355;
+   b.l=frame>=334&&frame<348;
+   b.r=b.b&&!b.l;
+   b.a=(frame>=312&&frame<327)||(frame>=348&&frame<355);
+   // Hit the first growth block with real inputs. In the life variant
+   // change only the pickup kind once it has emerged, leaving motion intact.
+   if(life&&frame==450&&g.ram()[0x1b]==0x2e&&g.ram()[0x23]==0x80) {
+    g.ram()[0x39]=3;
+    SMB_ram_finishwrite(g.state);
+   }
+   g.tick(b);
+   const auto& ram=g.preTickRam;
+   if(ram[0x115]!=(life?11:6))continue;
+   const int x=ram[0x11c]; // fixed screen position of this near-page award
+   int first=0,second=0;
+   for(const auto&t:g.drawn) {
+    if(t.extra_type!=TILE_TYPE_SPRITE||t.y>=240||t.paletteidx!=6)continue;
+    if(t.tileidx==(life?0xfd:0xf6)){++first;correct&=t.x==x;}
+    if(t.tileidx==(life?0xfe:0x50)){++second;correct&=t.x==x+8;}
+   }
+   correct&=first==1&&second==1;
+   ++seen;
+  }
+  check(life?"extra life stays on pickup page":"1000 points stay on pickup page",
+        seen>=12&&correct,"visible frames="+std::to_string(seen));
+ }
+}
+
+// The native renderer gives a flying shot one cell, then borrows a block's
+// four cells for the impact. Restore each phase with two shots in flight so
+// the second slot cannot inherit the first one's horizontal page.
+void projectilePages() {
+ Game live(427),restored(427);
+ if(!live.start()){check("wide shot fixture starts",false);return;}
+ bool flying=true,burst=true;
+ for(int slot=0;slot<2;++slot) {
+  auto* ram=live.ram();
+  ram[0x756]=2;ram[0x754]=0; // enable casting
+  for(int i=0;i<2;++i) {
+   const int x=i==slot?368:292;
+   ram[0x24+i]=i==slot?0x80:1;
+   ram[0x74+i]=u8(x/256);ram[0x8d+i]=u8(x);
+   ram[0xbc+i]=1;ram[0xd5+i]=80;
+   ram[0x5e+i]=64;ram[0xa6+i]=0;ram[0x4a0+i]=7;
+  }
+  SMB_ram_finishwrite(live.state);
+  live.tick(); // let the core actually allocate and write both sets of sprites
+  for(int phase=0;phase<6;++phase) {
+   const auto state=live.snapshot();
+   if(!SMB_snapshot_import(restored.state,state.data(),state.size()))throw std::runtime_error("shot import");
+   const int single=ram[0x6f1+1-slot]/4,first=ram[0x6ec+slot]/4;
+   auto verify=[&](const Game& view) {
+    int count=0,quarters=0;
+    for(const auto&t:view.drawn) {
+     if(t.extra_type!=TILE_TYPE_SPRITE||t.y>=240)continue;
+     if(t.extra_spriteidx==single) {
+      ++count;flying&=(t.tileidx==0x64||t.tileidx==0x65)&&t.x==296+phase*4;
+     }
+     const int part=int(t.extra_spriteidx)-first;
+     if(part>=0&&part<4) {
+      ++quarters;burst&=t.tileidx==0x68-phase/2&&t.x==364+(part/2)*8;
+     }
+    }
+    flying&=count==1;burst&=quarters==4;
+   };
+   restored.drawn.clear();SMB_redraw(restored.state);verify(restored);
+   live.tick();verify(live);
+   restored.tick();verify(restored);
+  }
+ }
+ check("wide shot stays on its page in flight after reload",flying);
+ check("wide impact stays on its page through all three phases after reload",burst);
+}
+
 void widthAndSprites(const std::filesystem::path&output) {
  Game defaults;check("nativeviewport remains256bydefault",SMB_viewport_width(defaults.state)==256&&defaults.art.nativeWidth()==256);
  SMB_set_viewport_width(defaults.state,0);check("viewport clamps smallwidth to256",SMB_viewport_width(defaults.state)==256);
@@ -398,9 +482,9 @@ void widthAndSprites(const std::filesystem::path&output) {
 int main(int argc,char**argv) {
  try {
   const auto output=argc>1?std::filesystem::u8path(argv[1]):std::filesystem::path("wide-verification");std::filesystem::create_directories(output);
-  suppliedWorldAssets();characterScale(output);widthAndSprites(output);geometry(output);saveAndReturn(output);
+  suppliedWorldAssets();characterScale(output);widthAndSprites(output);pickupScorePage();projectilePages();geometry(output);saveAndReturn(output);
   std::ofstream f(output/"wide-view-checks.json");
-  f<<"{\"kind\":\"actual widened native world and presentation regression\",\"assisted_fixtures\":[\"survey Y40 and star\",\"two explicitly positioned collision actors\"],\"checks\":"<<checks.size()<<",\"failures\":"<<failures<<",\"results\":[";
+  f<<"{\"kind\":\"actual widened native world and presentation regression\",\"assisted_fixtures\":[\"survey Y40 and star\",\"two explicitly positioned collision actors, a flying shot and an impact\",\"growth pickup on trail one changed to extra life in second run\"],\"checks\":"<<checks.size()<<",\"failures\":"<<failures<<",\"results\":[";
   for(std::size_t i=0;i<checks.size();++i){if(i)f<<',';f<<"{\"name\":\""<<escape(checks[i].name)<<"\",\"detail\":\""<<escape(checks[i].detail)<<"\",\"passed\":"<<(checks[i].passed?"true":"false")<<'}';}
   f<<"]}\n";std::cout<<"RESULT "<<checks.size()<<" checks, "<<failures<<" failures\n";return failures?1:0;
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 2;}

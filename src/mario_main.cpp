@@ -56,6 +56,9 @@ struct Game {
     std::array<unsigned char, W*H*3> pixels{};
     iskra::Presentation presentation;
     std::uint64_t presentationRevision = 0;
+    bool collectFrame = true, pendingFrame = false;
+    static constexpr int PassageSteps = 8;
+    int passageSteps = 0;
     unsigned backwardScrollFrames = 0, maxCameraX = 0, maxPlayerX = 0;
     SMB_buttons buttons{};
     bool noTimer = false, smartEnemies = false;
@@ -101,7 +104,7 @@ struct Game {
     }
     // Stored screenshots are valid only for the artwork which produced them.
     // Older saves keep the simulation and redraw their visual frame on load.
-    static constexpr char PresentationTag[] = "ISKVS005";
+    static constexpr char PresentationTag[] = "ISKVS006";
     std::vector<unsigned char> snapshotExtra() const {
         const size_t imageEnd = 64 + presentation.frameBytes();
         const size_t historyBytes = SMB_backtracking_size(state);
@@ -111,6 +114,7 @@ struct Game {
         for (int i = 0; i < 4; ++i) out[16+i] = static_cast<unsigned char>(apuMask >> (8*i));
         std::copy(apuRegisters.begin(), apuRegisters.end(), out.begin()+20);
         out[44] = SMB_immortal(state) ? 1 : 0;
+        out[45] = static_cast<unsigned char>(passageSteps);
         std::memcpy(out.data()+48, PresentationTag, 8);
         for (int i = 0; i < 4; ++i) {
             out[56+i] = static_cast<unsigned char>(presentation.renderWidth() >> (8*i));
@@ -126,10 +130,15 @@ struct Game {
     static bool validateExtra(const std::vector<unsigned char>& extra, std::string& error) {
         if (extra.size() < 48 ||
             std::memcmp(extra.data(), "MPCFR001", 8) != 0 ||
-            extra[19] != 0 || extra[44] > 1 || extra[45] || extra[46] || extra[47]) {
+            extra[19] != 0 || extra[44] > 1 || extra[45] > PassageSteps || extra[46] || extra[47]) {
             error = u8"Несовместимые данные сохранения игры."; return false;
         }
-        if (extra[44] && (extra.size() < 64 || std::memcmp(extra.data()+48, PresentationTag, 8))) {
+        const bool currentArt = extra.size() >= 64 && !std::memcmp(extra.data()+48, PresentationTag, 8);
+        const bool priorArt = extra.size() >= 64 && !std::memcmp(extra.data()+48, "ISKVS005", 8);
+        if (extra[45] && !currentArt) {
+            error = u8"Некорректная фаза перехода."; return false;
+        }
+        if (extra[44] && !currentArt && !priorArt) {
             error = u8"Некорректные данные чит-кода."; return false;
         }
         if (extra.size() != 48) {
@@ -149,7 +158,7 @@ struct Game {
             const bool knownTag = !std::memcmp(tag, "MPCVIS01", 8)
                 || !std::memcmp(tag, "ISKVS001", 8) || !std::memcmp(tag, "ISKVS002", 8)
                 || !std::memcmp(tag, "ISKVS003", 8) || !std::memcmp(tag, "ISKVS004", 8)
-                || !std::memcmp(tag, PresentationTag, 8);
+                || priorArt || currentArt;
             if (!knownTag || (!previous && !current)) {
                 error = u8"Некорректное изображение в сохранении."; return false;
             }
@@ -189,7 +198,6 @@ struct Game {
             unsigned width=0,height=0;
             for (unsigned i=0;i<4;++i) { width |= unsigned(extra[56+i])<<(8*i); height |= unsigned(extra[60+i])<<(8*i); }
             presentation.resizeViewport(height==iskra::Presentation::Height ? int(width/iskra::Presentation::Scale) : 256);
-            if(themedFrame) presentation.restorePixels(extra.data()+64,presentation.frameBytes());
         }
         SMB_set_viewport_width(state,presentation.nativeWidth());
         const size_t imageEnd = savedPresentationEnd(extra);
@@ -200,12 +208,17 @@ struct Game {
             throw std::runtime_error("Cannot restore the visited level history");
         preparePresentation(true);
         presentation.scene.camera=SMB_viewport_camera_x(state);
-        if(!themedFrame) {
+        // Restore the exact paused picture, but bake the visible scene before
+        // the clock and audio resume. During travel only the saved frame is
+        // valid, the destination map is still being populated by the core.
+        if (!themedFrame || (presentation.playing && !extra[45])) {
             const auto nativePixels=pixels;
             SMB_redraw(state);
             presentation.finishFrame(state);
             pixels=nativePixels;
         }
+        if (themedFrame) presentation.restorePixels(extra.data()+64,presentation.frameBytes());
+        pendingFrame = false; passageSteps = extra[45];
         ++presentationRevision;
         buttons={};
         audio.reset();
@@ -239,12 +252,15 @@ struct Game {
     static void palette(void* p, const u8* indices) {
         auto* game = static_cast<Game*>(p);
         SMBraster_update_palette(game->raster, indices);
-        game->presentation.backdrop(game->state);
+        if (game->collectFrame) game->presentation.backdrop(game->state);
     }
     static void tile(void* p, SMB_tile tile) {
         auto* game=static_cast<Game*>(p);
         ++game->tile_draws;
-        SMBraster_draw_tile(game->raster,tile);
+        if (!game->collectFrame) return;
+        // The native capture is 256 pixels wide even when Iskra is widescreen.
+        if (tile.x < W && tile.x > -8 && tile.y < H && tile.y > -8)
+            SMBraster_draw_tile(game->raster,tile);
         game->presentation.tile(tile);
     }
     static void sound(void* p, u16 address, u8 value) {
@@ -270,6 +286,7 @@ struct Game {
         buttons = {};
         totalFrames = 0; apuMask = 0; apuRegisters.fill(0); pixels.fill(0);
         backwardScrollFrames = maxCameraX = maxPlayerX = 0;
+        pendingFrame = false; passageSteps = 0;
         presentation.clear(); ++presentationRevision;
         audio.reset();
         SMB_callbacks cb{};
@@ -284,6 +301,7 @@ struct Game {
         return true;
     }
     bool init(bool with_audio, bool show_errors) {
+        iskra::prepareActorAtlas();
         raster = static_cast<SMBraster*>(std::calloc(1, SMBraster_size()));
         if (!raster || !SMBraster_init(raster)) return false;
         SMBraster_provide_palette_lookup(raster, &PALETTE_BUILTIN[0][0]);
@@ -294,16 +312,19 @@ struct Game {
     }
     void setViewport(int nativeWidth) {
         nativeWidth=std::clamp(nativeWidth,256,512);
-        if (presentation.nativeWidth()==nativeWidth) return;
+        // The last complete frame is frozen during travel. The window size
+        // is polled each frame, so defer a new aspect ratio until the fade ends.
+        if (presentation.nativeWidth()==nativeWidth || passageSteps) return;
         const auto previousNative = pixels;
         presentation.resizeViewport(nativeWidth);
-        if (state) {
-            SMB_set_viewport_width(state,nativeWidth);
+        SMB_set_viewport_width(state,nativeWidth);
+        if (totalFrames) {
             preparePresentation(true);
             SMB_redraw(state);
             presentation.finishFrame(state);
             pixels = previousNative;
         }
+        pendingFrame = false;
         ++presentationRevision;
     }
     void preparePresentation(bool redraw = false) {
@@ -311,13 +332,23 @@ struct Game {
         presentation.prepare(ram,redraw && totalFrames ? totalFrames-1 : totalFrames);
         if(!redraw) SMBraster_clear(raster);
     }
-    void tick() {
-        preparePresentation();
+    void finishPresentation() {
+        if (!pendingFrame) return;
+        presentation.finishFrame(state);
+        pendingFrame = false;
+        ++presentationRevision;
+    }
+    void tick(bool draw = true) {
+        // A slow frame can require several native steps. Keep their inputs, sound
+        // and palette changes, but only rasterize the one that will be shown.
+        collectFrame = draw;
+        if (draw) preparePresentation();
         auto* ram=SMB_ram(state);
         const unsigned oldCamera = ram[0x71a]*256u + ram[0x71c];
         SMB_tick(state);
-        presentation.finishFrame(state);
-        ++totalFrames; ++presentationRevision;
+        collectFrame = true;
+        pendingFrame = draw;
+        ++totalFrames;
         const unsigned camera = ram[0x71a]*256u + ram[0x71c];
         if (ram[0x770] == 1 && ram[0x772] == 3 && ram[0xE] == 8 && camera < oldCamera) ++backwardScrollFrames;
         maxCameraX = std::max(maxCameraX, camera);
@@ -583,6 +614,7 @@ int main(int argc, char** argv) {
                     audioPaused = paused;
                 }
             };
+            bool titleReadyForInput = false;
             while (running) {
                 const auto frameWorkStarted=SDL_GetTicksNS();
                 std::string screenshot_request;
@@ -659,7 +691,8 @@ int main(int argc, char** argv) {
                 if (!worldPaused && activeSampleWasRunning) activeSimulationNS += simulationNow-activeSampleAt;
                 activeSampleAt = simulationNow; activeSampleWasRunning = !worldPaused;
                 unsigned nativeSteps = 0;
-                game.buttons = mario::readControls(settings, pad);
+                game.buttons = titleReadyForInput ? mario::readTitleControls(settings, pad)
+                                                  : mario::readControls(settings, pad);
                 if (smoke || auto_play) game.buttons = testInput(game.totalFrames);
                 // Test the physical controls before the title consumes them.
                 // Held accept after closing a menu cannot start another game.
@@ -686,13 +719,8 @@ int main(int argc, char** argv) {
                     for (unsigned i = 0; i < due; ++i) {
                         if ((smoke || auto_play) && !exercise_title_controls) game.buttons = testInput(game.totalFrames);
                         if (queued_start) { game.buttons = {}; game.buttons.start = true; queued_start = false; }
-                        game.tick(); ++ticks;
+                        game.tick(i + 1 == due); ++ticks;
                     }
-                }
-                const SDL_Rect upload{0,0,game.presentation.renderWidth(),iskra::Presentation::Height};
-                if (uploadedRevision != game.presentationRevision) {
-                    if (!SDL_UpdateTexture(texture,&upload,game.presentation.pixels().data(),game.presentation.renderWidth()*3)) throw std::runtime_error(SDL_GetError());
-                    uploadedRevision = game.presentationRevision; ++textureUploads;
                 }
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 if (!SDL_RenderClear(renderer)) throw std::runtime_error(SDL_GetError());
@@ -704,8 +732,6 @@ int main(int argc, char** argv) {
                 SDL_FRect dest{static_cast<float>((rw-viewWidth*scale)/2), static_cast<float>((rh-H*scale)/2),
                                static_cast<float>(viewWidth*scale),static_cast<float>(H*scale)};
                 lastRenderDest = dest; lastRenderScale = scale;
-                const SDL_FRect source{0,0,float(game.presentation.renderWidth()),float(iskra::Presentation::Height)};
-                if (!SDL_RenderTexture(renderer,texture,&source,&dest)) throw std::runtime_error(SDL_GetError());
                 const auto* hudRam = SMB_ram(game.state);
                 mario::PresentationHud hud;
                 hud.nativeWidth=game.presentation.nativeWidth();
@@ -723,7 +749,40 @@ int main(int argc, char** argv) {
                 hud.worldSelectAvailable = hudRam[0x7FC] != 0;
                 hud.titlePlayers = hudRam[0x77A]&1; hud.noTimer=settings.no_timer;
                 mario::readWaygateSigns(hud, hudRam[0x6D6], SMB_ppuram(game.state), game.presentation.scene.camera);
+                // Match the native interlude rules. Alternate entrances use the last
+                // rendered scene while the destination nametables are being filled.
+                hud.trailEntry = !hudRam[0x752] && (hudRam[0x74E] == 3 || !hudRam[0x769]) && !hudRam[0x759];
+                // Sprite delivery is latched one frame before the state update.
+                // Keep the cover on until the first playable frame reaches us.
+                if (hud.mode == 1 && hud.task == 3 && !game.presentation.playing) {
+                    hud.task = 2;
+                    // The core clears its interlude flags here, even for side entries.
+                    if (game.passageSteps) hud.trailEntry = false;
+                }
+                const bool passage = hud.mode == 1 && hud.task < 3 && !hud.trailEntry && !hudRam[0x759];
+                const int fadeStep = passage ? int(nativeSteps) : -int(nativeSteps);
+                game.passageSteps = std::clamp(game.passageSteps + fadeStep, 0, Game::PassageSteps);
+                hud.passageFade = float(game.passageSteps) / Game::PassageSteps;
+                titleReadyForInput = hud.titleVisible();
                 menu.setPresentationHud(hud, dest);
+                const bool covered = menu.hasCover();
+                if (game.pendingFrame && (covered || passage) && game.totalFrames > 1) {
+                    iskra::prepareBackground(game.presentation.renderWidth(), iskra::Presentation::Height, game.presentation.scene);
+                    iskra::prepareTerrain(game.presentation.scene);
+                }
+                if (passage) game.pendingFrame = false;
+                if (!covered || menu.visible()) game.finishPresentation();
+                if (!covered) {
+                    const SDL_Rect upload{0, 0, game.presentation.renderWidth(), iskra::Presentation::Height};
+                    if (uploadedRevision != game.presentationRevision) {
+                        if (!SDL_UpdateTexture(texture, &upload, game.presentation.pixels().data(), upload.w * 3))
+                            throw std::runtime_error(SDL_GetError());
+                        uploadedRevision = game.presentationRevision;
+                        ++textureUploads;
+                    }
+                    const SDL_FRect source{0, 0, float(upload.w), float(upload.h)};
+                    if (!SDL_RenderTexture(renderer, texture, &source, &dest)) throw std::runtime_error(SDL_GetError());
+                }
                 menu.setBackdropPixels(game.presentation.pixels().data(), game.presentation.renderWidth(),
                     iskra::Presentation::Height, dest, game.presentationRevision);
                 if (menu.render()) running = false;
@@ -798,7 +857,10 @@ int main(int argc, char** argv) {
                 // Present owns the refresh wait when VSync is actually active.
                 // Applying a second native-rate delay here caused uneven cadence.
                 if (!fast && !synchronized) {
-                    deadline += frame_ns;
+                    // Use the deadline consumed by due(). A separate software
+                    // timeline would replay stale frames after a long render.
+                    if (!smoke && !menu.visible()) deadline = simulationClock.nextDeadlineNS();
+                    else deadline += frame_ns;
                     const auto now = SDL_GetTicksNS();
                     if (deadline > now) {
                         const auto waitStarted = SDL_GetTicksNS();
@@ -808,6 +870,7 @@ int main(int argc, char** argv) {
                 } else deadline = static_cast<double>(presentedAt);
                 if (!screenshot_request.empty()) rebasePacing();
             }
+            if (!save_path.empty() || !graphics_path.empty() || !report_path.empty()) game.finishPresentation();
             if (!save_path.empty()) {
                 if (!game.save(std::filesystem::u8path(save_path), video_error)) throw std::runtime_error(video_error);
                 game_saved = true;
@@ -938,6 +1001,7 @@ int main(int argc, char** argv) {
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
+    iskra::finishBackgroundWork();
     SDL_Quit();
     return result;
 }

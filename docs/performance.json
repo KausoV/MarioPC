@@ -1,0 +1,78 @@
+{
+  "1920x1080": {
+    "current": {
+      "render_frames": 1100,
+      "core_ticks": 1100,
+      "frame_work_samples": 600,
+      "elapsed_ms": 18305.4,
+      "frame_work_ms_mean": 3.68488,
+      "frame_work_ms_p95": 5.3588,
+      "frame_work_ms_max": 14.4933,
+      "presentation_interval_ms_p95": 17.871,
+      "presentation_interval_ms_max": 30.8101,
+      "simulation_debt_dropped_ticks": 0,
+      "texture_uploads": 868,
+      "max_camera_x": 821,
+      "audio_initialized": true,
+      "audio_overrun_events": 0,
+      "world_scene_type": 2,
+      "fps": 60.09
+    },
+    "previous": {
+      "render_frames": 1100,
+      "core_ticks": 1100,
+      "frame_work_samples": 600,
+      "elapsed_ms": 18305.4,
+      "frame_work_ms_mean": 3.49405,
+      "frame_work_ms_p95": 5.0149,
+      "frame_work_ms_max": 15.946,
+      "presentation_interval_ms_p95": 18.2827,
+      "presentation_interval_ms_max": 33.0117,
+      "simulation_debt_dropped_ticks": 0,
+      "texture_uploads": 868,
+      "max_camera_x": 821,
+      "audio_initialized": true,
+      "audio_overrun_events": 0,
+      "world_scene_type": 2,
+      "fps": 60.09
+    }
+  },
+  "2560x1080": {
+    "current": {
+      "render_frames": 1100,
+      "core_ticks": 1100,
+      "frame_work_samples": 600,
+      "elapsed_ms": 18306.1,
+      "frame_work_ms_mean": 4.72156,
+      "frame_work_ms_p95": 7.4329,
+      "frame_work_ms_max": 15.0199,
+      "presentation_interval_ms_p95": 18.8247,
+      "presentation_interval_ms_max": 29.4738,
+      "simulation_debt_dropped_ticks": 0,
+      "texture_uploads": 868,
+      "max_camera_x": 821,
+      "audio_initialized": true,
+      "audio_overrun_events": 0,
+      "world_scene_type": 2,
+      "fps": 60.09
+    },
+    "previous": {
+      "render_frames": 1100,
+      "core_ticks": 1100,
+      "frame_work_samples": 600,
+      "elapsed_ms": 18305.1,
+      "frame_work_ms_mean": 4.14257,
+      "frame_work_ms_p95": 6.0786,
+      "frame_work_ms_max": 14.5509,
+      "presentation_interval_ms_p95": 18.3714,
+      "presentation_interval_ms_max": 32.6517,
+      "simulation_debt_dropped_ticks": 0,
+      "texture_uploads": 868,
+      "max_camera_x": 821,
+      "audio_initialized": true,
+      "audio_overrun_events": 0,
+      "world_scene_type": 2,
+      "fps": 60.09
+    }
+  }
+}

@@ -463,6 +463,24 @@ SMB_buttons readControls(const Settings& settings, SDL_Gamepad* gamepad) {
     return result;
 }
 
+// Keep menu controls accessible after remapping gameplay actions.
+SMB_buttons readTitleControls(const Settings& settings, SDL_Gamepad* pad) {
+    auto input = readControls(settings, nullptr);
+    const auto* keys = SDL_GetKeyboardState(nullptr);
+    input.u |= keys[SDL_SCANCODE_UP];
+    input.d |= keys[SDL_SCANCODE_DOWN];
+    input.start |= keys[SDL_SCANCODE_RETURN] && !(SDL_GetModState() & SDL_KMOD_ALT);
+    if (!pad || !SDL_GamepadConnected(pad)) return input;
+    const int axis = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+    const int threshold = std::clamp(settings.deadzone, 32, 85) * 32767 / 100;
+    input.u |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP) || axis < -threshold;
+    input.d |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || axis > threshold;
+    input.a |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH);
+    input.b |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);
+    input.select |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK);
+    return input;
+}
+
 std::string keyLabel(SDL_Scancode key) {
     if (key == SDL_SCANCODE_UNKNOWN) return "—";
     if (!validKey(key)) return "Недоступно";
@@ -478,16 +496,16 @@ std::string keyLabel(SDL_Scancode key) {
     default: return SDL_GetScancodeName(key);
     }
 }
-std::string padLabel(int button) {
+std::string padLabel(int button, bool compact) {
     if (button == -1) return "—";
     if (button == PadLeftTrigger) return "LT / L2";
     if (button == PadRightTrigger) return "RT / R2";
     if (!validPad(button)) return "Недоступно";
     switch (button) {
-    case SDL_GAMEPAD_BUTTON_SOUTH: return "A / Cross (внизу)";
-    case SDL_GAMEPAD_BUTTON_EAST: return "B / Circle (справа)";
-    case SDL_GAMEPAD_BUTTON_WEST: return "X / Square (слева)";
-    case SDL_GAMEPAD_BUTTON_NORTH: return "Y / Triangle (сверху)";
+    case SDL_GAMEPAD_BUTTON_SOUTH: return compact ? "A / Cross" : "A / Cross (внизу)";
+    case SDL_GAMEPAD_BUTTON_EAST: return compact ? "B / Circle" : "B / Circle (справа)";
+    case SDL_GAMEPAD_BUTTON_WEST: return compact ? "X / Square" : "X / Square (слева)";
+    case SDL_GAMEPAD_BUTTON_NORTH: return compact ? "Y / Triangle" : "Y / Triangle (сверху)";
     case SDL_GAMEPAD_BUTTON_BACK: return "Back / Share";
     case SDL_GAMEPAD_BUTTON_START: return "Start / Options";
     case SDL_GAMEPAD_BUTTON_GUIDE: return "Guide";
@@ -495,10 +513,10 @@ std::string padLabel(int button) {
     case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return "R3";
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return "LB / L1";
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return "RB / R1";
-    case SDL_GAMEPAD_BUTTON_DPAD_UP: return "Крестовина вверх";
-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "Крестовина вниз";
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "Крестовина влево";
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "Крестовина вправо";
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return compact ? "D-pad вверх" : "Крестовина вверх";
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return compact ? "D-pad вниз" : "Крестовина вниз";
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return compact ? "D-pad влево" : "Крестовина влево";
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return compact ? "D-pad вправо" : "Крестовина вправо";
     default: {
         if (!validPad(button)) return "Недоступно";
         const char* name = SDL_GetGamepadStringForButton(static_cast<SDL_GamepadButton>(button));

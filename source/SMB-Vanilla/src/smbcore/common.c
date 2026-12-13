@@ -932,6 +932,10 @@ void FloateyNumbersRoutine(const u8 objoff) {
   SPRITE_Y(offset, 0) = ypos - 9;
   SPRITE_Y(offset, 1) = ypos - 9;
 
+  // The number survives the pickup. Its OAM pair changes slots and the
+  // previous actor may have been a whole screen away. Erasing the pickup
+  // retains its world X, so resolve both bytes against that same object.
+  smb_viewport_origin(objoff + 1);
   const u8 xpos = FloateyNum_X_Pos[objoff];
   SPRITE_X(offset, 0) = xpos;
   SPRITE_X(offset, 1) = xpos + 8;
